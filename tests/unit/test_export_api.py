@@ -106,6 +106,25 @@ def test_config_maps_onto_export(tmp_path, monkeypatch):
     assert list(calls["img_size"]) == list(cfg.train.img_size) and calls["task"] == "detect"
 
 
+def test_config_without_cuda_exports_on_cpu_and_skips_tensorrt(tmp_path, monkeypatch):
+    """The CUDA defaults still export on a CPU-only machine; TensorRT alone cannot."""
+    from dfine_seg.dl import export as mod
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    calls = {}
+    monkeypatch.setattr(mod, "export", lambda ckpt, formats, **kw: calls.update(kw, f=formats))
+    cfg, run = _config(tmp_path, "train.device=cuda", "export.formats=null")
+    torch.save(fake_sd(num_classes=len(cfg.train.label_to_name)), run / "model.pt")
+    mod.run_from_config(cfg)
+    assert calls["device"] == "cpu" and calls["f"] == ["onnx", "openvino", "coreml"]
+
+    (tmp_path / "trt").mkdir()
+    cfg, run = _config(tmp_path / "trt", "export.formats=[tensorrt]")
+    torch.save(fake_sd(num_classes=len(cfg.train.label_to_name)), run / "model.pt")
+    with pytest.raises(RuntimeError, match="needs a CUDA GPU"):
+        mod.run_from_config(cfg)
+
+
 def test_trained_run_must_match_its_config(tmp_path):
     """Export builds what the weights are; a config edited after training would make bench and
     infer read the wrong class names, so the mismatch is refused."""
@@ -152,3 +171,24 @@ def test_export_needs_only_the_checkpoint(tmp_path):
     sess = ort.InferenceSession(str(paths["onnx"]), providers=["CPUExecutionProvider"])
     assert sess.get_inputs()[0].shape == [1, 3, 320, 384]
     assert [o.name for o in sess.get_outputs()] == ["labels", "boxes", "scores"]
+
+
+@pytest.mark.slow
+def test_openvino_ir_samples_with_grid_sample(tmp_path):
+    """OpenVINO keeps GridSample (faster there); the standalone ONNX graph keeps the gathers
+    that TensorRT needs. Numerics: test_grid_sample_export_matches_eager_in_openvino."""
+    ov = pytest.importorskip("openvino")
+    onnx = pytest.importorskip("onnx")
+    pytest.importorskip("onnxscript")
+    from dfine_seg import export
+    from dfine_seg.model.dfine import build_model
+    from dfine_seg.model.utils import save_checkpoint
+
+    sd = build_model("n", 3, enable_mask_head=False, device="cpu").state_dict()
+    save_checkpoint(tmp_path / "w.pt", sd, {"img_size": [320, 384]})
+    paths = export(tmp_path / "w.pt", ["openvino", "onnx"], device="cpu", parity=False)
+
+    ir_ops = {op.get_type_name() for op in ov.Core().read_model(paths["openvino"]).get_ops()}
+    assert "GridSample" in ir_ops and "GatherND" not in ir_ops
+    onnx_ops = {n.op_type for n in onnx.load(paths["onnx"]).graph.node}
+    assert "GridSample" not in onnx_ops and "GatherND" in onnx_ops

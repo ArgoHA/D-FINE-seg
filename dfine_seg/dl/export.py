@@ -19,6 +19,7 @@ from dfine_seg.api.ckpt import describe, load_and_describe
 from dfine_seg.api.loader import read_image
 from dfine_seg.config.resolve import CONFIG_NAME, config_dir
 from dfine_seg.dl.utils import get_latest_experiment_name, num_kpts
+from dfine_seg.model.arch.utils import export_with_grid_sample
 from dfine_seg.model.configs import base_cfg
 from dfine_seg.model.dfine import build_model
 from dfine_seg.model.utils import ensure_pretrained, unwrap_checkpoint
@@ -332,9 +333,8 @@ def export_to_onnx(
         logger.info("ONNX simplified and exported")
     except Exception as e:
         logger.info(f"Simplification failed: {e}")
-    finally:
-        onnx.save(onnx_model, output_path)
-        return output_path
+    onnx.save(onnx_model, output_path)
+    return output_path
 
 
 def export_to_openvino(
@@ -352,7 +352,7 @@ def export_to_openvino(
     elif dynamic_input:
         inp = [1, channels, -1, -1]
 
-    model = ov.convert_model(input_model=str(onnx_path), input=inp, example_input=x_test)
+    model = ov.convert_model(input_model=str(onnx_path), input=inp)
 
     if dynamic_input:
         # ONNX metadata_props don't survive the conversion; carry the preprocessing target
@@ -982,8 +982,9 @@ def export(
         if spec["task"] == "kpts":
             raw_output_names.append("kpts")
         # The raw-head ONNX is only OpenVINO's input. Saved as <name>.onnx it would pass for
-        # the fused graph (and ONNXModel would read its two outputs as sem_seg).
-        with tempfile.TemporaryDirectory() as tmp:
+        # the fused graph (and ONNXModel would read its two outputs as sem_seg). It keeps
+        # GridSample: the TensorRT bug behind bilinear_gather does not apply to OpenVINO.
+        with tempfile.TemporaryDirectory() as tmp, export_with_grid_sample():
             raw_onnx_path = export_to_onnx(
                 dyn_model if sem_seg else dyn_raw,
                 Path(tmp) / out.name,  # same file name: OpenVINO records it in the IR
@@ -1078,19 +1079,32 @@ def run_from_config(cfg: DictConfig) -> Dict[str, Path]:
 
     # null = all shipped backends; a list (e.g. [tensorrt]) restricts what is built (research loop).
     formats = cfg.export.get("formats", None)
+    formats = list(DEFAULT_FORMATS if formats is None else formats)
+    device = cfg.train.device
+    # The config defaults target a CUDA box; without CUDA (e.g. a CPU-only OpenVINO machine)
+    # export on the CPU and skip TensorRT, which builds only on a CUDA GPU.
+    if not torch.cuda.is_available():
+        if str(device).startswith("cuda"):
+            logger.warning(f"CUDA is not available, exporting on CPU (train.device={device})")
+            device = "cpu"
+        if "tensorrt" in formats:
+            formats.remove("tensorrt")
+            if not formats:
+                raise RuntimeError("TensorRT export needs a CUDA GPU, and CUDA is not available")
+            logger.warning(f"CUDA is not available, skipping TensorRT. Exporting {formats}")
     # a real training image anchors parity on true predictions (randn has none)
     img_dir = Path(cfg.train.data_path) / "images"
     images = sorted(img_dir.glob("*.jpg")) or sorted(img_dir.glob("*.png"))
     return export(
         ckpt,
-        None if formats is None else list(formats),
+        formats,
         half=cfg.export.half,
         max_batch_size=cfg.export.max_batch_size,
         img_size=cfg.train.img_size,
         task=cfg.task,
         dynamic_input=cfg.export.dynamic_input,
         sem_seg_probs=cfg.export.get("sem_seg_probs", False),
-        device=cfg.train.device,
+        device=device,
         output_dir=cfg.train.path_to_save,
         name="model",
         parity=cfg.export.get("parity", True),

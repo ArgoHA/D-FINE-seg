@@ -284,11 +284,11 @@ Enable **DDP** (multi-GPU) by setting `train.ddp.enabled: True` and `train.ddp.n
 
 > **Tip**: FP16 is the best latency/accuracy trade-off for GPU (TensorRT) and CPU (OpenVINO). For Apple Silicon (CoreML), FP32 is faster.
 
-> **Note**: exported graphs compute the deformable attention's bilinear sampling with gathers instead of `GridSample`. TensorRT (10.13 to 11.4) mis-executes `GridSample` in this attention ([NVIDIA/TensorRT#4813](https://github.com/NVIDIA/TensorRT/issues/4813)): engines lost accuracy even at batch 1, and a batched engine returned different results per batch slot for identical images. With the gather graph a batched engine (`export.max_batch_size > 1`) is identical across slots and to batch 1. Engines exported before this change keep the problem - re-export them.
+> **Note**: ONNX and TensorRT graphs compute the deformable attention's bilinear sampling with gathers instead of `GridSample` (OpenVINO keeps `GridSample`, which is faster on Intel GPUs). TensorRT (10.13 to 11.4) mis-executes `GridSample` in this attention ([NVIDIA/TensorRT#4813](https://github.com/NVIDIA/TensorRT/issues/4813)): engines lost accuracy even at batch 1, and a batched engine returned different results per batch slot for identical images. With the gather graph a batched engine (`export.max_batch_size > 1`) is identical across slots and to batch 1. Engines exported before this change keep the problem - re-export them.
 
 After export, a parity self-check (`export.parity`, on by default) runs each backend on a shared input and writes one cosine per backend - over the sorted top-K detection scores vs torch - to `parity.csv` next to the weights.
 
-From Python, `export` needs only a checkpoint, no config or run directory: the architecture comes from the weights and the input size from the checkpoint's metadata (else a `config.yaml` next to it, else 640x640). Artifacts are written next to the checkpoint under the same name, and it raises if a requested format is not produced. `dfine export` maps the config onto this same function.
+From Python, `export` needs only a checkpoint, no config or run directory: the architecture comes from the weights and the input size from the checkpoint's metadata (else a `config.yaml` next to it, else 640x640). Artifacts are written next to the checkpoint under the same name, and it raises if a requested format is not produced. `dfine export` maps the config onto this same function; on a machine without CUDA it exports on the CPU and skips TensorRT, with a warning.
 
 ```python
 from dfine_seg import export

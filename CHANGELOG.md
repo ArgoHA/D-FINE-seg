@@ -175,3 +175,8 @@ The fix resulted in a slight CPU backends slowdown: S detect at 640 went from 52
 
 Dropping Gradio for a custom UI, same functionality.
 Python api now supports export functionality
+
+## 2026-11-30 - OpenVINO 2026 and Intel GPU FP16 fix
+
+- update OpenVINO version as there was a bug in intel GPUs with FP16.
+- `dfine export` on a machine without CUDA exports on the CPU and skips TensorRT, with a warning, so `pip install 'dfine-seg[export]'` followed by `dfine export` works on CPU-only OpenVINO machines.

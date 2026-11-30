@@ -190,6 +190,16 @@ Measured on TACO with D-FINE-seg S / D-FINE S at 640x640. Latency = preprocessin
 
 > FP16 -> ~60% faster than FP32, no F1 drop. INT8 -> ~2x faster than FP32 but noticeable F1 drop
 
+**2026-11-30**
+Updated OpenVINO version, latency on S sizes, 4 tasks, 640x640, iGPU
+
+| Model | FP32 (ms) | FP16 (ms) |
+|:------|:-------|:--------:|
+| Detection | 142 | 85 |
+| Instance segmentation | 321 | 190 |
+| Semantic segmentation | 333 | 175 |
+| Keypoint estimation | 220 | 137 |
+
 </details>
 
 <details>

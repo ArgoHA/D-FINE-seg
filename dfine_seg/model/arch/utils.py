@@ -1,4 +1,5 @@
 import math
+from contextlib import contextmanager
 from typing import List
 
 import torch
@@ -190,13 +191,32 @@ def weighting_function(reg_max, up, reg_scale, deploy=False):
         return torch.cat(values, 0)
 
 
+_export_grid_sample = False
+
+
+@contextmanager
+def export_with_grid_sample():
+    """Keep GridSample in graphs exported inside this block (default: bilinear_gather).
+
+    Only for the ONNX graph that becomes OpenVINO IR: the TensorRT bug behind bilinear_gather
+    does not apply there, and the gathers cost ~30% on the Intel iGPU (same speed on CPU).
+    """
+    global _export_grid_sample
+    previous, _export_grid_sample = _export_grid_sample, True
+    try:
+        yield
+    finally:
+        _export_grid_sample = previous
+
+
 def bilinear_gather(value: Tensor, locations: Tensor, h: int, w: int) -> Tensor:
     """Bilinear sampling of value [N, C, H*W] at locations [N, Lq, P, 2] ((x, y) in [0, 1])
     -> [N, C, Lq, P], built from four gathers.
 
     Equals F.grid_sample(value, 2 * locations - 1, "bilinear", "zeros", align_corners=False).
-    Exported graphs use it in place of GridSample, which TensorRT (10.13 - 11.4) mis-executes
-    in the deformable attention: results depend on the batch slot and scores drift at batch 1.
+    ONNX graphs use it in place of GridSample, which TensorRT (10.13 - 11.4) mis-executes in
+    the deformable attention: results depend on the batch slot and scores drift at batch 1.
+    The OpenVINO IR keeps GridSample, see export_with_grid_sample.
     """
     n, c, hw = value.shape
     lq, p = locations.shape[1:3]
@@ -258,7 +278,7 @@ def deformable_attention_core_func_v2(
         value_l = value[level].reshape(bs * n_head, c, h, w)
         sampling_grid_l: torch.Tensor = sampling_locations_list[level]
 
-        if method == "default" and torch.onnx.is_in_onnx_export():
+        if method == "default" and torch.onnx.is_in_onnx_export() and not _export_grid_sample:
             # exported graphs sample with gathers instead of GridSample, see bilinear_gather
             sampling_value_l = bilinear_gather(value_l.flatten(2), sampling_grid_l, h, w)
 

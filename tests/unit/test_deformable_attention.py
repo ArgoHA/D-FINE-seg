@@ -72,3 +72,50 @@ def test_exported_attention_core_matches_eager(monkeypatch):
     exported = deformable_attention_core_func_v2(value, shapes, locations, weights, points)
 
     torch.testing.assert_close(exported, eager, atol=1e-5, rtol=1e-5)
+
+
+def test_export_with_grid_sample_skips_the_gathers(monkeypatch):
+    """The OpenVINO export keeps GridSample; every other export (TensorRT, .onnx) gathers."""
+    from dfine_seg.model.arch import utils
+
+    calls = []
+    gather = utils.bilinear_gather
+    monkeypatch.setattr(utils, "bilinear_gather", lambda *a: calls.append(1) or gather(*a))
+    monkeypatch.setattr(torch.onnx, "is_in_onnx_export", lambda: True)
+    shapes, points = [[8, 12], [4, 6]], [3, 3]
+    value = [torch.randn(1, 2, 4, h * w) for h, w in shapes]
+    locations = torch.rand(1, 5, 2, sum(points), 2)
+    weights = torch.rand(1, 5, 2, sum(points)).softmax(-1)
+
+    with utils.export_with_grid_sample():
+        deformable_attention_core_func_v2(value, shapes, locations, weights, points)
+    assert not calls
+    deformable_attention_core_func_v2(value, shapes, locations, weights, points)
+    assert len(calls) == len(shapes)  # the switch resets after the block
+
+
+def test_grid_sample_export_matches_eager_in_openvino(tmp_path):
+    """The OpenVINO path: the attention core exported with GridSample, run by OpenVINO."""
+    ov = pytest.importorskip("openvino")
+    pytest.importorskip("onnxscript")
+    from dfine_seg.model.arch.utils import export_with_grid_sample
+
+    shapes, points = [[8, 12], [4, 6]], [3, 3]
+
+    class Core(torch.nn.Module):
+        def forward(self, v0, v1, locations, weights):
+            return deformable_attention_core_func_v2([v0, v1], shapes, locations, weights, points)
+
+    torch.manual_seed(0)
+    inputs = (
+        *(torch.randn(1, 2, 4, h * w) for h, w in shapes),
+        torch.rand(1, 5, 2, sum(points), 2) * 1.2 - 0.1,  # some points fall outside the map
+        torch.rand(1, 5, 2, sum(points)).softmax(-1),
+    )
+    with export_with_grid_sample():
+        program = torch.onnx.export(Core(), inputs, dynamo=True, opset_version=19)
+    assert "GridSample" in {n.op_type for n in program.model_proto.graph.node}
+    program.save(tmp_path / "core.onnx")
+
+    got = ov.Core().compile_model(str(tmp_path / "core.onnx"), "CPU")([t.numpy() for t in inputs])
+    torch.testing.assert_close(torch.from_numpy(got[0]), Core()(*inputs), atol=1e-5, rtol=1e-5)
