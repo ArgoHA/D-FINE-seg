@@ -265,8 +265,11 @@ def validate_engine(
                 else:
                     bb[:, [0, 2]] *= ow / iw
                     bb[:, [1, 3]] *= oh / ih
-                bb[:, [0, 2]].clamp_(0, ow)
-                bb[:, [1, 3]].clamp_(0, oh)
+                bb[:, [0, 2]] = bb[:, [0, 2]].clamp(0, ow)  # clamp_ on bb[:, [0, 2]] is a copy
+                bb[:, [1, 3]] = bb[:, [1, 3]].clamp(0, oh)
+                # inverted (crossed FDR edges) or zero-area boxes are not detections
+                ok = (bb[:, 2:] > bb[:, :2]).all(-1)
+                sb, lb, bb = sb[ok], lb[ok], bb[ok]
 
                 all_preds.append(
                     {

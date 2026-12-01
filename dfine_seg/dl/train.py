@@ -548,37 +548,39 @@ class Trainer:
             topk_labels = topk_labels.gather(1, order)  # [B,K]
             topk_qidx = order
 
+        # inverted (crossed FDR edges) or zero-area boxes are not detections, for mAP either
+        box_ok = (boxes[..., 2:] > boxes[..., :2]).all(-1)  # [B, Q]
+
         results = []
         for b in range(B):
+            ok = box_ok[b, topk_qidx[b]]
+            all_s, all_l, all_q = topk_scores[b][ok], topk_labels[b][ok], topk_qidx[b][ok]
             # Filter by conf thresh, but keep boxes for mAP calc
-            sb = topk_scores[b]
-            lb = topk_labels[b]
-            qb = topk_qidx[b]
-            keep = sb >= conf_thresh
+            keep = all_s >= conf_thresh
 
-            sb = sb[keep]
-            lb = lb[keep]
-            qb = qb[keep]
+            sb = all_s[keep]
+            lb = all_l[keep]
+            qb = all_q[keep]
             # gather boxes once
             bb = boxes[b].gather(0, qb.unsqueeze(-1).repeat(1, 4))
 
             # gather all_boxes using topk query indices to match all_scores/all_labels ordering
-            all_bb = boxes[b].gather(0, topk_qidx[b].unsqueeze(-1).repeat(1, 4))
+            all_bb = boxes[b].gather(0, all_q.unsqueeze(-1).repeat(1, 4))
 
             out = {
                 "labels": lb.detach().cpu(),
                 "boxes": bb.detach().cpu(),
                 "scores": sb.detach().cpu(),
                 "all_boxes": all_bb.detach().cpu(),
-                "all_scores": topk_scores[b].detach().cpu(),
-                "all_labels": topk_labels[b].detach().cpu(),
+                "all_scores": all_s.detach().cpu(),
+                "all_labels": all_l.detach().cpu(),
             }
             if kpts is not None:
                 out["kpts"] = kpts[b, qb].cpu()
                 # COCO keypoint AP scores the top KPT_MAX_DETS per image *and class*; keep only
                 # those rows (memory) and their positions in the all_* arrays
-                sel = top_per_class(topk_labels[b], topk_scores[b], KPT_MAX_DETS)
-                out["all_kpts"] = kpts[b, topk_qidx[b][sel]].cpu()
+                sel = top_per_class(all_l, all_s, KPT_MAX_DETS)
+                out["all_kpts"] = kpts[b, all_q[sel]].cpu()
                 out["all_kpts_idx"] = sel.cpu()
 
             if has_masks and qb.numel() > 0:
