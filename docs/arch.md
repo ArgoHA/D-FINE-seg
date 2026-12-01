@@ -47,7 +47,7 @@ Used by `detect`, `segment` and `kpts`.
   - VFL classification, L1 + GIoU boxes, FGL (pushes each edge distribution onto the two bins around the true distance) and DDF (the last layer's distributions distill into the earlier ones);
   - losses on every layer, the encoder's top-300 proposals and the initial boxes;
   - contrastive denoising: extra queries built from noised GT boxes and labels, in 100 // (most GTs in any image of the batch) groups. Each group holds a positive copy of every GT (reconstruct it) and a more heavily noised negative copy (reject it). An attention mask hides the denoising queries from the real ones and the groups from each other.
-- **Inference**: every layer's box head still runs (each refines the previous layer's distributions), but the class head and LQE run only on the last layer; export fuses the RepVGG branches. Scores are sigmoids per class; the top 300 (query, class) pairs above `conf_thresh` are kept. One-to-one matching makes duplicates rare; the inference wrappers still apply NMS at IoU 0.7 by default (`apply_nms`).
+- **Inference**: every layer's box head still runs (each refines the previous layer's distributions), but the class head and LQE run only on the last layer; export fuses the RepVGG branches. Scores are sigmoids per class; the top 300 (query, class) pairs above `conf_thresh` are kept. FDR edge distances can be negative, so a query can come out with crossed edges (x2 < x1): every postprocess (wrappers, C++ core, validation) drops such boxes, and boxes with zero area after clipping to the image. One-to-one matching makes duplicates rare; the inference wrappers still apply NMS at IoU 0.7 by default (`apply_nms`).
 
 ## Instance segmentation (`task: segment`)
 

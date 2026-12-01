@@ -55,7 +55,9 @@ __global__ void k_postprocess(const L* labels, const float* boxes, const float* 
     n = 0;
     for (int i = 0; i < k; ++i) {
       long long l = (long long)labels[i];
-      bool ok = scores[i] >= conf && (class_mask == 0 || (l >= 0 && l < 64 && ((class_mask >> l) & 1)));
+      const float* b = boxes + i * 4;  // inverted (crossed FDR edges) or zero-area: not a detection
+      bool ok = scores[i] >= conf && b[2] > b[0] && b[3] > b[1] &&
+                (class_mask == 0 || (l >= 0 && l < 64 && ((class_mask >> l) & 1)));
       if (ok) idx[n++] = i;
     }
   }

@@ -490,11 +490,14 @@ class TRTModel:
         boxes = self.rescale_boxes(boxes, processed_sizes, original_sizes, self.keep_ratio)
 
         conf_thresh = self.conf_thresh if conf_thresh is None else self._prep_conf(conf_thresh)
+        # inverted (crossed FDR edges) or zero-area boxes are not detections
+        box_ok = (boxes[..., 2:] > boxes[..., :2]).all(-1)  # [B, K]
 
         results = []
         for b in range(B):
             sb, lb, bb = scores[b], labels[b], boxes[b]
             conf_keep = sb >= (conf_thresh if type(conf_thresh) is float else conf_thresh[lb])
+            conf_keep &= box_ok[b]
             if self.labels_to_use:  # restrict to requested class ids
                 lbl_set = torch.as_tensor(self.labels_to_use, device=lb.device, dtype=lb.dtype)
                 conf_keep &= torch.isin(lb, lbl_set)

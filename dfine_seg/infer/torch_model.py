@@ -290,6 +290,8 @@ class TorchModel:
             topk_qidx = order
 
         conf_thresh = self.conf_thresh if conf_thresh is None else self._prep_conf(conf_thresh)
+        # inverted (crossed FDR edges) or zero-area boxes are not detections
+        box_ok = (boxes[..., 2:] > boxes[..., :2]).all(-1)  # [B, Q]
 
         results = []
         for b in range(B):
@@ -297,6 +299,7 @@ class TorchModel:
             lb = topk_labels[b]
             qb = topk_qidx[b]
             keep = sb >= (conf_thresh if type(conf_thresh) is float else conf_thresh[lb])
+            keep &= box_ok[b, qb]
             if self.labels_to_use:  # restrict to requested class ids
                 lbl_set = torch.as_tensor(self.labels_to_use, device=lb.device, dtype=lb.dtype)
                 keep &= torch.isin(lb, lbl_set)
