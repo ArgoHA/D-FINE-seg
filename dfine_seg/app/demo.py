@@ -63,7 +63,7 @@ SAM3_AVAILABLE = importlib.util.find_spec("transformers") is not None
 # ─── State ───────────────────────────────────────────────────────────────
 @dataclass
 class Loaded:
-    """The D-FINE backend currently serving every input."""
+    """The D-FINE-seg backend currently serving every input."""
 
     model: object = None
     # Fixed at load time, not per frame: colors come from the model's class count, not
@@ -106,7 +106,7 @@ def parse_size(text: str) -> Tuple[int, int]:
 
 
 def load_backend(spec: str, names_text: str = "", input_size: str = "", task: str = "auto"):
-    """(Re)load the D-FINE backend. Raises on failure and keeps the working model."""
+    """(Re)load the D-FINE-seg backend. Raises on failure and keeps the working model."""
     spec = (spec or "").strip() or DEFAULT_MODEL
     if spec in SIZES:  # `dfine demo m --task segment` -> its preset entry
         spec = f"{spec} ({'detect' if task == 'auto' else task})"

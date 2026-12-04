@@ -31,7 +31,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F  # noqa: N812
 
-# Reuse the baseline's model loader + helpers (sets up the D-FINE sys.path on import).
 from loguru import logger
 
 GPU_ID = 0

@@ -1,5 +1,5 @@
 """
-Attention heatmaps for D-FINE (issue #14): for each detection, a Grad-CAM-style
+Attention heatmaps for D-FINE-seg (issue #14): for each detection, a Grad-CAM-style
 overlay showing where its decoder query looked.
 
 Why plain Grad-CAM / "attention after the decoder" gives garbage here:

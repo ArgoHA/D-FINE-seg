@@ -33,14 +33,15 @@
 
 D-FINE-seg is a framework for real-time **object detection**, **keypoint estimation**, **instance** and **semantic segmentation** - one codebase, one config flag (`task: detect | segment | sem_seg | kpts`), five model sizes (N -> X).
 
+**Why "seg"?** The project started in 2025 as segmentation heads for D-FINE and grew into a full framework: D-FINE-seg now names both the framework and its models for all four tasks. The detection core follows the [D-FINE paper](https://github.com/Peterande/D-FINE); the segmentation and keypoint heads, training, export and inference are implemented from scratch.
+
 **See it run:** [dfine-seg.argoai.space](https://dfine-seg.argoai.space) - demos of all four tasks on real footage (off-road driving, mining, reefs, crowds, thermal cameras, radio astronomy), with the benchmarks behind them.
 
 - End-to-end workflow - dataset prep -> training (DDP, EMA, AMP, mosaic) -> export (ONNX, TensorRT, OpenVINO, CoreML) -> benchmarked multi-backend inference
 - Accuracy - Cityscapes semantic segmentation at native 1024x2048: D-FINE-seg-X reaches 84.84 mIoU at 14.6 ms end-to-end, the highest of [28 models](https://github.com/ArgoHA/cityscapes-benchmark/blob/main/results/RESULTS_SEMSEG_NATIVE.csv) - +1.26 mIoU over YOLO26-x, and +1.5 mIoU over Mask2Former Swin-L with 6.4x lower latency and a quarter of the params - and D-FINE-seg-L matches or beats YOLO26-x on every axis; also beats YOLO26 and RF-DETR on 640 Cityscapes detection & instance-seg F1, YOLO26 on TACO and VisDrone, and YOLO26s-pose on COCO person keypoints with S - 65.4 vs 62.7 AP at the same latency (TensorRT FP16, end-to-end protocol)
 - Paper - [D-FINE-seg: Object Detection and Instance Segmentation Framework with Multi-Backend Deployment](https://arxiv.org/abs/2602.23043); applied to radio astronomy in [Revisiting RadioGalaxyNET](https://arxiv.org/abs/2611.29798) (radio galaxies and their infrared hosts)
-- Not a fork: the detection core follows the [D-FINE paper](https://github.com/Peterande/D-FINE); segmentation heads, training, export and inference are implemented from scratch.
 
-One frame, three tasks, one config flag:
+One frame, three of the four tasks, one config flag:
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/ArgoHA/D-FINE-seg/main/assets/mosaic.jpg" width="100%">
@@ -437,7 +438,7 @@ If you use D-FINE-seg in your research, please cite:
 ```bibtex
 @article{saakyan2026dfineseg,
   title={D-FINE-seg: Object Detection and Instance Segmentation Framework with multi-backend deployment},
-  author={Saakyan Argo and Solntsev Dmitry},
+  author={Saakyan, Argo and Solntsev, Dmitry},
   eprint={2602.23043},
   journal={arXiv preprint arXiv:2602.23043},
   year={2026}

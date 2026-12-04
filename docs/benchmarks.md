@@ -56,22 +56,22 @@ RF-DETR has no semantic segmentation task, so this one is D-FINE-seg vs YOLO26.
 <summary><b>VisDrone - object detection</b></summary>
 
 [VisDrone dataset](https://github.com/VisDrone/VisDrone-Dataset) - a large-scale drone-captured benchmark with 10 categories across diverse urban and rural scenes (~6500 train / ~550 val / ~1600 test-dev images).
-YOLO26 trained for 100 epochs, D-FINE for 75. YOLO26 confidence threshold - 0.25, D-FINE - 0.5. F1-score measured with IoU threshold 0.5. Preserved original dataset split (VisDrone2019-DET-train, VisDrone2019-DET-val, VisDrone2019-DET-test-dev). Metrics are reported on **test-dev** set. Latency measured end-to-end (preprocessing + forward pass + postprocessing) on **RTX 5070 Ti** with **TensorRT FP16** at 640x640, batch size 1.
+YOLO26 trained for 100 epochs, D-FINE-seg for 75. YOLO26 confidence threshold - 0.25, D-FINE-seg - 0.5. F1-score measured with IoU threshold 0.5. Preserved original dataset split (VisDrone2019-DET-train, VisDrone2019-DET-val, VisDrone2019-DET-test-dev). Metrics are reported on **test-dev** set. Latency measured end-to-end (preprocessing + forward pass + postprocessing) on **RTX 5070 Ti** with **TensorRT FP16** at 640x640, batch size 1.
 
 | Model | F1-score | IoU | Precision | Recall | Latency (ms) |
 |:------|:--------:|:---:|:---------:|:------:|:------------:|
-| **D-FINE N** | **0.531** | 0.288 | 0.724 | 0.42 | 1.6 |
+| **D-FINE-seg N** | **0.531** | 0.288 | 0.724 | 0.42 | 1.6 |
 | YOLO26 N | 0.455 | 0.226 | 0.631 | 0.356 | 2.8 |
-| **D-FINE S** | **0.584** | 0.332 | 0.73 | 0.486 | 2.1 |
+| **D-FINE-seg S** | **0.584** | 0.332 | 0.73 | 0.486 | 2.1 |
 | YOLO26 S | 0.510 | 0.264 | 0.652 | 0.419 | 3.1 |
-| **D-FINE M** | **0.605** | 0.351 | 0.732 | 0.516 | 2.7 |
+| **D-FINE-seg M** | **0.605** | 0.351 | 0.732 | 0.516 | 2.7 |
 | YOLO26 M | 0.562 | 0.301 | 0.667 | 0.485 | 3.6 |
-| **D-FINE L** | **0.606** | 0.351 | 0.722 | 0.523 | 3.3 |
+| **D-FINE-seg L** | **0.606** | 0.351 | 0.722 | 0.523 | 3.3 |
 | YOLO26 L | 0.568 | 0.308 | 0.676 | 0.490 | 4.1 |
-| **D-FINE X** | **0.611** | 0.354 | 0.718 | 0.532 | 4.5 |
+| **D-FINE-seg X** | **0.611** | 0.354 | 0.718 | 0.532 | 4.5 |
 | YOLO26 X | 0.584 | 0.319 | 0.682 | 0.510 | 5.3 |
 
-> D-FINE outperforms YOLO26 in fine-tuning setting on VisDrone dataset in F1-score across every model size. D-FINE achieves ~7% higher mean relative F1-score with ~28% latency reduction. Notably, IoU is ~15% higher (mean relative improvement across all models).
+> D-FINE-seg outperforms YOLO26 in fine-tuning setting on VisDrone dataset in F1-score across every model size. D-FINE-seg achieves ~7% higher mean relative F1-score with ~28% latency reduction. Notably, IoU is ~15% higher (mean relative improvement across all models).
 
 ![VisDrone](https://raw.githubusercontent.com/ArgoHA/D-FINE-seg/main/assets/visdrone_bench.png)
 
@@ -101,20 +101,20 @@ YOLO26 trained for 100 epochs, D-FINE for 75. YOLO26 confidence threshold - 0.25
 
 | Model | Params (M) | F1-score | IoU | Precision | Recall | Latency (ms) |
 |:------|:----------:|:--------:|:---:|:---------:|:------:|:------------:|
-| **D-FINE N** | 3.8 | **0.237** | 0.115 | 0.34 | 0.181 | 1.9 |
+| **D-FINE-seg N** | 3.8 | **0.237** | 0.115 | 0.34 | 0.181 | 1.9 |
 | YOLO26 N | 2.4 | 0.072 | 0.033 | 0.274 | 0.042 | 3.4 |
-| **D-FINE S** | 10.3 | **0.300** | 0.155 | 0.416 | 0.234 | 2.4 |
+| **D-FINE-seg S** | 10.3 | **0.300** | 0.155 | 0.416 | 0.234 | 2.4 |
 | YOLO26 S | 9.5 | 0.170 | 0.081 | 0.279 | 0.122 | 3.5 |
-| **D-FINE M** | 19.6 | **0.299** | 0.157 | 0.391 | 0.242 | 2.9 |
+| **D-FINE-seg M** | 19.6 | **0.299** | 0.157 | 0.391 | 0.242 | 2.9 |
 | YOLO26 M | 20.4 | 0.232 | 0.115 | 0.303 | 0.188 | 4.2 |
-| **D-FINE L** | 31.2 | **0.355** | 0.188 | 0.452 | 0.292 | 3.5 |
+| **D-FINE-seg L** | 31.2 | **0.355** | 0.188 | 0.452 | 0.292 | 3.5 |
 | YOLO26 L | 24.8 | 0.250 | 0.128 | 0.356 | 0.193 | 4.7 |
-| **D-FINE X** | 62.6 | **0.391** | 0.212 | 0.454 | 0.343 | 4.7 |
+| **D-FINE-seg X** | 62.6 | **0.391** | 0.212 | 0.454 | 0.343 | 4.7 |
 | YOLO26 X | 55.7 | 0.303 | 0.158 | 0.412 | 0.239 | 6.1 |
 
 > D-FINE-seg outperforms YOLO26 in fine-tuning setting on TACO dataset in F1-score across every model size (N/S/M/L/X). In segmentation task - ~75% higher mean relative F1-score and ~16% latency reduction. In detection task - ~80% higher F1-score and ~28% latency reduction.
 
-Note: although D-FINE does not require NMS, it still provides a small accuracy boost, so NMS is enabled by default in the current version. This is included in the reported latency.
+Note: although D-FINE-seg does not require NMS, it still provides a small accuracy boost, so NMS is enabled by default in the current version. This is included in the reported latency.
 
 #### COCO-style APs
 
@@ -141,15 +141,15 @@ Note: although D-FINE does not require NMS, it still provides a small accuracy b
 
 | Model | Box mAP@50-95 | Box mAP@50 |
 |:------|:-------------:|:----------:|
-| **D-FINE N** | **0.123** | 0.169 |
+| **D-FINE-seg N** | **0.123** | 0.169 |
 | YOLO26 N | 0.060 | 0.075 |
-| **D-FINE S** | **0.202** | 0.244 |
+| **D-FINE-seg S** | **0.202** | 0.244 |
 | YOLO26 S | 0.098 | 0.124 |
-| **D-FINE M** | **0.204** | 0.246 |
+| **D-FINE-seg M** | **0.204** | 0.246 |
 | YOLO26 M | 0.172 | 0.214 |
-| **D-FINE L** | **0.256** | 0.314 |
+| **D-FINE-seg L** | **0.256** | 0.314 |
 | YOLO26 L | 0.230 | 0.272 |
-| **D-FINE X** | **0.269** | 0.336 |
+| **D-FINE-seg X** | **0.269** | 0.336 |
 | YOLO26 X | 0.256 | 0.300 |
 
 > AP computed with confidence threshold 0.01, max 100 detections per image. D-FINE-seg wins on 4 of 5 mask AP sizes (YOLO26 leads at M) and all 5 box AP sizes.
@@ -158,19 +158,19 @@ Note: although D-FINE does not require NMS, it still provides a small accuracy b
 
 #### Format Comparisons
 
-Measured on TACO with D-FINE-seg S / D-FINE S at 640x640. Latency = preprocessing + inference + postprocessing.
+Measured on TACO with D-FINE-seg S (`segment` and `detect`) at 640x640. Latency = preprocessing + inference + postprocessing.
 
 <details>
 <summary><b>Desktop: Intel i5-12400F + RTX 5070 Ti</b></summary>
 
 | Model | Format | F1-score | Latency (ms) |
 |:------|:-------|:--------:|:------------:|
-| D-FINE-seg S | Torch FP32 | 0.263 | 20.4 |
-| D-FINE-seg S | TensorRT FP32 | 0.264 | 6.5 |
-| D-FINE-seg S | TensorRT FP16 | 0.263 | 5.0 |
-| D-FINE S | Torch FP32 | 0.276 | 18.0 |
-| D-FINE S | TensorRT FP32 | 0.272 | 4.5 |
-| D-FINE S | TensorRT FP16 | 0.274 | 3.6 |
+| D-FINE-seg S (segment) | Torch FP32 | 0.263 | 20.4 |
+| D-FINE-seg S (segment) | TensorRT FP32 | 0.264 | 6.5 |
+| D-FINE-seg S (segment) | TensorRT FP16 | 0.263 | 5.0 |
+| D-FINE-seg S (detect) | Torch FP32 | 0.276 | 18.0 |
+| D-FINE-seg S (detect) | TensorRT FP32 | 0.272 | 4.5 |
+| D-FINE-seg S (detect) | TensorRT FP16 | 0.274 | 3.6 |
 
 > TensorRT FP16 -> ~4x faster than Torch FP32, no F1 drop
 
@@ -181,12 +181,12 @@ Measured on TACO with D-FINE-seg S / D-FINE S at 640x640. Latency = preprocessin
 
 | Model | Format | F1-score | Latency (ms) |
 |:------|:-------|:--------:|:------------:|
-| D-FINE-seg S | FP32 | 0.264 | 431.2 |
-| D-FINE-seg S | FP16 | 0.264 | 272.2 |
-| D-FINE-seg S | INT8 | 0.243 | 205.0 |
-| D-FINE S | FP32 | 0.272 | 188.4 |
-| D-FINE S | FP16 | 0.271 | 120.8 |
-| D-FINE S | INT8 | 0.250 | 76.3 |
+| D-FINE-seg S (segment) | FP32 | 0.264 | 431.2 |
+| D-FINE-seg S (segment) | FP16 | 0.264 | 272.2 |
+| D-FINE-seg S (segment) | INT8 | 0.243 | 205.0 |
+| D-FINE-seg S (detect) | FP32 | 0.272 | 188.4 |
+| D-FINE-seg S (detect) | FP16 | 0.271 | 120.8 |
+| D-FINE-seg S (detect) | INT8 | 0.250 | 76.3 |
 
 > FP16 -> ~60% faster than FP32, no F1 drop. INT8 -> ~2x faster than FP32 but noticeable F1 drop
 
@@ -207,14 +207,14 @@ Updated OpenVINO version, latency on S sizes, 4 tasks, 640x640, iGPU
 
 | Model | Format | F1-score | Latency (ms) | Model size (mb) |
 |:------|:-------|:--------:|:------------:|:----------:|
-| D-FINE S Torch (mps) | FP32 | 0.278 | 45.2 | 41.6 |
-| D-FINE S CoreML | FP32 | 0.278 | 20.0 | 41.8 |
-| D-FINE S CoreML | FP16 | 0.270 | 32.5 | 21.1 |
-| D-FINE S CoreML | INT8 | 0.268 | 19.8 | 11.2 |
-| D-FINE-seg S Torch (mps) | FP32 | 0.261 | 72.3 | 48.3 |
-| D-FINE-seg S CoreML | FP32 | 0.261 | 64.6 | 48.3 |
-| D-FINE-seg S CoreML | FP16 | 0.259 | 79.1 | 24.3 |
-| D-FINE-seg S CoreML | INT8 | 0.256 | 62.1 | 12.8 |
+| D-FINE-seg S (detect), Torch (mps) | FP32 | 0.278 | 45.2 | 41.6 |
+| D-FINE-seg S (detect), CoreML | FP32 | 0.278 | 20.0 | 41.8 |
+| D-FINE-seg S (detect), CoreML | FP16 | 0.270 | 32.5 | 21.1 |
+| D-FINE-seg S (detect), CoreML | INT8 | 0.268 | 19.8 | 11.2 |
+| D-FINE-seg S (segment), Torch (mps) | FP32 | 0.261 | 72.3 | 48.3 |
+| D-FINE-seg S (segment), CoreML | FP32 | 0.261 | 64.6 | 48.3 |
+| D-FINE-seg S (segment), CoreML | FP16 | 0.259 | 79.1 | 24.3 |
+| D-FINE-seg S (segment), CoreML | INT8 | 0.256 | 62.1 | 12.8 |
 
 > CoreML FP32 -> ~2x faster than Torch MPS, no F1 drop. FP16 is ~30% slower than FP32 on Apple Silicon - the Neural Engine prefers FP32 for this architecture. INT8 shows strong accuracy, same latency on this machine, but 4 times smaller weights size.
 

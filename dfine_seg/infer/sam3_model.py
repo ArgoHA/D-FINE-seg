@@ -53,7 +53,7 @@ class SAM3Model:
         tiles: int = 1,  # sem_seg only: >1 splits the long side, not official SAM3 inference
         compile: bool = False,
     ):
-        # Same fallback chain as the D-FINE wrappers: cuda -> mps -> cpu.
+        # Same fallback chain as the D-FINE-seg wrappers: cuda -> mps -> cpu.
         # SAM3 autocasts to bf16, which mps handles (verified torch 2.13, macOS 26).
         self.device = device or (
             "cuda"

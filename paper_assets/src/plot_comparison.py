@@ -78,8 +78,6 @@ def plot_comparison(csv_path: str, output_name: str = "model_comparison", task: 
 
     for idx, base_model in enumerate(base_models):
         model_df = df[df["base_model"] == base_model].copy()
-        if base_model == "D-FINE-seg" and task == "detect":
-            base_model = "D-FINE"
 
         # Sort by latency
         model_df = model_df.sort_values(by=latency_col)
@@ -93,7 +91,7 @@ def plot_comparison(csv_path: str, output_name: str = "model_comparison", task: 
         color = colors[idx % len(colors)]
         marker = markers[idx % len(markers)]
 
-        # zorder: first model (D-FINE, orange) on top
+        # zorder: first model (D-FINE-seg, orange) on top
         z = 20 - idx * 5
 
         # Plot line connecting points

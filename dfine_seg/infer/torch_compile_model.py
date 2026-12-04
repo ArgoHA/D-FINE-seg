@@ -4,7 +4,7 @@ Same API and output contract as TorchModel — drop-in replacement — but the f
 runs through inductor instead of eager. Needs the model source (dfine_seg/model/) at
 runtime like TorchModel does; torch.compile is a JIT, not an exported artifact.
 
-Measured on D-FINE-S detect @640, batch 1, RTX 5070 Ti, torch 2.13+cu130
+Measured on D-FINE-seg S detect @640, batch 1, RTX 5070 Ti, torch 2.13+cu130
 (pure GPU forward, CUDA-synced; latency = sync every call, throughput = queue then sync):
 
     eager fp32                     8.70 ms

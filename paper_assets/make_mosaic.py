@@ -129,7 +129,7 @@ def build(img, models, colors, crop):
 
     tiles = [
         (img.copy(), "Input", "Cityscapes 2048x1024"),
-        (p1, "Detection", "D-FINE  S"),
+        (p1, "Detection", "D-FINE-seg  S"),
         (p2, "Instance Segmentation", "D-FINE-seg  S"),
         (p3, "Semantic Segmentation", "D-FINE-seg  S"),
     ]
