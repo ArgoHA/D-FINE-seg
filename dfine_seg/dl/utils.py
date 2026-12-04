@@ -1386,7 +1386,7 @@ def _probe(cfg, device, target_fraction):
     from torch.amp import GradScaler
     from torch.utils.data import DataLoader
 
-    from dfine_seg.dl.dataset import Loader, sem_seg_collate_fn
+    from dfine_seg.dl.dataset import Loader, multiscale_size, sem_seg_collate_fn
     from dfine_seg.dl.train import (
         KDTeacher,
         ModelEMA,
@@ -1470,6 +1470,8 @@ def _probe(cfg, device, target_fraction):
         raise ValueError("Could not load a training sample for auto batch size")
     if cfg.task != "sem_seg" and cfg.train.augs.multiscale_prob:
         size = tuple(v + 64 for v in cfg.train.img_size)
+        if base.multiscale_range:  # the largest batch the collate can make
+            size = multiscale_size(*cfg.train.img_size, base.multiscale_range[1])
         sample_img = torch.nn.functional.interpolate(
             sample_img, size=size, mode="bilinear", align_corners=False
         )

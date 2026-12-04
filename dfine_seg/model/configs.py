@@ -27,7 +27,7 @@ base_cfg = {
         "num_kpt_queries": 50,  # top-scoring queries the keypoint decoder refines
         "kpt_dn_noise": 0.1,  # train-only keypoint denoising, GT noise x box size; 0 = off
         "kpt_dn_groups": 1,  # box-denoising groups whose positives also denoise keypoints
-        "kpt_rescore": 0.5,  # score = cls^(1-a) * keypoint quality^a for refined queries
+        "kpt_rescore": 0.5,  # score = cls^(1-a) * keypoint quality^a. Higher - better kpts, worse boxes
         "kpt_ref_scale": 0.25,  # keypoint decoder sampling extent, x box size
     },
     "DFINECriterion": {

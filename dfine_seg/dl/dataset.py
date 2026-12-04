@@ -313,6 +313,23 @@ def resolve_mosaic_prob(cfg) -> float:
     return float(p)
 
 
+def photometric_augs(cfg, in_channels: int) -> list:
+    """YOLO-range HSV jitter (hue 0.015, saturation 0.7, value 0.4) with p train.augs.photometric.
+    Empty when off, so the default pipeline (and its RNG draws) is unchanged."""
+    p = float(cfg.train.augs.get("photometric", 0.0))
+    if not p:
+        return []
+    if in_channels != 3:
+        raise ValueError("train.augs.photometric needs 3-channel RGB input")
+    return [A.ColorJitter(brightness=0.4, contrast=0.0, saturation=0.7, hue=0.015, p=p)]
+
+
+def multiscale_size(h: int, w: int, side: int) -> Tuple[int, int]:
+    """(h, w) scaled so the long side is `side`, each side rounded to a multiple of 32."""
+    s = side / max(h, w)
+    return max(32, round(h * s / 32) * 32), max(32, round(w * s / 32) * 32)
+
+
 class CustomDataset(Dataset):
     def __init__(
         self,
@@ -429,6 +446,7 @@ class CustomDataset(Dataset):
 
     def _init_augs(self, cfg) -> None:
         pad_color = tuple([114] * self.in_channels)
+        photometric = []
         if self.keep_ratio:
             scaleup = False
             if self.mode == "train":
@@ -496,8 +514,9 @@ class CustomDataset(Dataset):
             if self.in_channels == 3:
                 augs.insert(5, A.ToGray(p=cfg.train.augs.to_gray))
 
+            photometric = photometric_augs(cfg, self.in_channels)  # mosaic samples get it too
             self.transform = A.Compose(
-                augs + resize + norm,
+                photometric + augs + resize + norm,
                 bbox_params=A.BboxParams(
                     format="pascal_voc", label_fields=["class_labels", "box_indices"]
                 ),
@@ -519,7 +538,7 @@ class CustomDataset(Dataset):
                 f"Unknown mode: {self.mode}, choose from ['train', 'val', 'test', 'bench']"
             )
 
-        self.mosaic_transform = A.Compose(norm, mask_interpolation=cv2.INTER_LINEAR)
+        self.mosaic_transform = A.Compose(photometric + norm, mask_interpolation=cv2.INTER_LINEAR)
 
     def _debug_image(
         self,
@@ -1021,6 +1040,7 @@ class SemSegDataset(Dataset):
             ]
             if self.in_channels == 3:
                 augs.insert(5, A.ToGray(p=cfg.train.augs.to_gray))
+            augs = photometric_augs(cfg, self.in_channels) + augs
 
             # scale-jitter + crop after the deployment-identical resize (mosaic alternative)
             jitter = cfg.train.augs.scale_jitter
@@ -1270,8 +1290,27 @@ class Loader:
         self.coco_annotations = {"train": None, "val": None, "test": None}
         self._get_splits()
         self.class_names = list(cfg.train.label_to_name.values())
+        # shared memory: the trainer zeroes it for the clean final epochs, workers run the collate
+        self._multiscale_prob = torch.zeros(1).share_memory_()
         self.multiscale_prob = cfg.train.augs.multiscale_prob
+        self.multiscale_range = cfg.train.augs.get("multiscale_range")
+        if self.multiscale_range is not None:
+            lo, hi = (int(v) for v in self.multiscale_range)
+            if lo % 32 or hi % 32 or not 32 <= lo <= hi:
+                raise ValueError(
+                    "train.augs.multiscale_range must be [min, max] with multiples of 32, "
+                    f"got {self.multiscale_range}"
+                )
+            self.multiscale_range = (lo, hi)
         self.train_sampler = None
+
+    @property
+    def multiscale_prob(self) -> float:
+        return float(self._multiscale_prob)
+
+    @multiscale_prob.setter
+    def multiscale_prob(self, value: float) -> None:
+        self._multiscale_prob[0] = float(value)
 
     def _get_splits(self) -> None:
         self.splits = {"train": None, "val": None, "test": None}
@@ -1578,9 +1617,13 @@ class Loader:
         images, targets, img_paths = self._collate_fn(batch)
 
         if random.random() < self.multiscale_prob:
-            offset = random.choice([-2, -1, 1, 2]) * 32
-            new_h = images.shape[2] + offset
-            new_w = images.shape[3] + offset
+            if self.multiscale_range:
+                side = random.randrange(self.multiscale_range[0], self.multiscale_range[1] + 1, 32)
+                new_h, new_w = multiscale_size(images.shape[2], images.shape[3], side)
+            else:
+                offset = random.choice([-2, -1, 1, 2]) * 32
+                new_h = images.shape[2] + offset
+                new_w = images.shape[3] + offset
 
             # boxes are normalized, so only image should be resized
             images = torch.nn.functional.interpolate(

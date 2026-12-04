@@ -12,6 +12,7 @@ import hydra
 import numpy as np
 import torch
 import torch.nn.functional as F
+import wandb
 from loguru import logger
 from omegaconf import DictConfig, OmegaConf
 from torch._utils import _flatten_dense_tensors, _unflatten_dense_tensors
@@ -22,7 +23,6 @@ from torch.optim.lr_scheduler import OneCycleLR
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-import wandb
 from dfine_seg import __version__
 from dfine_seg.api.ckpt import load_and_describe
 from dfine_seg.config.resolve import CONFIG_NAME, config_dir
@@ -245,6 +245,18 @@ def training_optimizer(model, cfg):
         respect_backbone_lr=cfg.model_name in ("l", "x"),
         adan_betas=tuple(cfg.train.get("adan_betas", (0.98, 0.92, 0.99))),
     )
+
+
+def close_augs(train_ds, base_loader, epoch, epochs, no_mosaic_epochs) -> None:
+    """End-of-epoch aug schedule: mosaic and multiscale stop for the last `no_mosaic_epochs`,
+    so training ends on clean img_size samples."""
+    if epoch < epochs - no_mosaic_epochs:
+        return
+    if train_ds.mosaic_prob:
+        train_ds.close_mosaic()
+    if base_loader.multiscale_prob:
+        base_loader.multiscale_prob = 0.0
+        logger.info("Closing multiscale")
 
 
 def training_forward(model, loss_fn, teacher, inputs, targets, enabled, dtype):
@@ -1048,12 +1060,14 @@ class Trainer:
                     use_wandb=self.use_wandb,
                 )
 
-            # close_mosaic / ignore_background write shared-memory flags
-            if (
-                epoch >= self.epochs - self.no_mosaic_epochs
-                and self.train_loader.dataset.mosaic_prob
-            ):
-                self.train_loader.dataset.close_mosaic()
+            # close_augs / ignore_background write shared-memory flags
+            close_augs(
+                self.train_loader.dataset,
+                self.base_loader,
+                epoch,
+                self.epochs,
+                self.no_mosaic_epochs,
+            )
 
             if epoch == self.ignore_background_epochs:
                 self.train_loader.dataset.ignore_background = False

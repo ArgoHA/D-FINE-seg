@@ -265,7 +265,7 @@ Enable **DDP** (multi-GPU) by setting `train.ddp.enabled: True` and `train.ddp.n
 | **Automatic batch size** |  `train.batch_size: -1` probes a full training step (incl. the KD teacher) and targets ~70% of VRAM |
 | **Gradient clipping** | Configurable max norm |
 | **Mosaic augmentation** | 4-image mosaic with affine transforms (recommended for detection) |
-| **Albumentations** | Rotation, flip, blur, noise, gamma, grayscale, coarse dropout, multiscale |
+| **Albumentations** | Rotation, flip, blur, noise, gamma, grayscale, HSV color jitter, coarse dropout, multiscale (configurable size range) |
 | **OneCycleLR scheduler** | Separate learning rates for backbone and head |
 | **Early stopping** | Configurable patience |
 | **WandB integration** | Automatic experiment tracking |

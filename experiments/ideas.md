@@ -473,6 +473,7 @@ Problem: X kpts (`kpts_x_coco_35ep_2026-11-01`, 640², 35 ep, batch 6 × accum 1
 ## accum4 + backbone-lr ×10 (A+B: `train.lrs.x.backbone_lr=2e-5`) — ❌ no keypoint gain, but stable
 - Ran 10 epochs (stop signal failed). kpt mAP 0.6262 / 0.6443 / 0.6565 at ep6 / 8 / 10 vs old 0.6207 / 0.6424 / 0.6556 (+0.001 by ep10); box mAP 0.641 / 0.645 / 0.649 vs 0.634 / 0.642 / 0.646 (+0.003).
 - No gradient blow-up from the higher backbone LR: layer-2 unmatched max 160 at ep10 (below init 277), frac > 100 → 0, no ep3–4 bump. Checkpoint `coco_pose/output/models/kpts_x_probeAB_2026-11-03` (ep10).
+- Correction 2026-11-29: the "no gain" call compared against the old accum-1 run. Against probe A on the same schedule, B is +0.004 kpt at ep6 (box equal), and the unannealed A+B at ep10 (66.41 official, harness) beats a fully annealed 10-ep run at the old backbone LR (`q_500_full10_coco`, 65.62). Re-screened in `kpts_x_plan.md` as A7 (job 515): O365 → COCO init, 10 ep, vs the same run at 2e-6: 0.0 kpt, −0.3 box. Backbone LR ×10 really gives nothing; the 500 vs A+B gap comes from the schedule (A+B was still near peak LR at ep10).
 
 ## kpt-decoder-wide / stride4 (C) — ❌ reverted 2026-11-04
 - Change (reverted): `kpt_hidden_dim` — keypoint decoder at X's 384-d encoder width instead of the 256-d box-decoder width (value from the encoder features, `instance_proj` 256 → 384, FFN scaled); `kpt_low_level_points` — a 1/4 backbone level (stage 1, 1×1 conv + BN → kpt dim) as an extra deformable-attention level with N points per head. Both off reproduced S bit-exactly.
@@ -481,3 +482,14 @@ Problem: X kpts (`kpts_x_coco_35ep_2026-11-01`, 640², 35 ep, batch 6 × accum 1
 
 ## Open — where the X gap (69.8 vs YOLO26x 71.4) may come from
 - Neither optimizer stability (A), backbone LR (B), nor decoder width / stride-4 (C) moved keypoint accuracy. Candidates not yet tested: how the X detection backbone + encoder are adapted for the task (frozen-BN AdamW backbone vs n/s/m's aux-optimizer path, unfrozen BN), keypoint loss / assignment, a deeper keypoint decoder, and medium-person resolution at a fixed 640 input. A full X run should use accum 4 (with the logit monitor) whatever else changes.
+
+## kpt-heatmap (C5 in `kpts_x_plan.md`) — ❌ removed 2026-12-04
+- Change: train-only head on the stride-8 encoder memory (3×3 conv, GroupNorm, SiLU, 1×1 conv to K maps), CenterNet focal loss on per-joint Gaussians with OKS spread, weight 1. Unused at inference, but it needed a `kpt_arch` option read from checkpoint weights (`api/ckpt.py`, `build_model`, export, both torch infer modules, KD teacher).
+- COCO X, harness kpt / box AP at a 0.5 / a 0.7: 3-ep fine-tune +0.02 / +0.03 kpt vs control (noise); 10-ep full screen from the O365 → COCO init (550 vs 510) +0.19 / +0.16 kpt, −0.05 / −0.22 box, one seed, +1.5% epoch time. In the 72-ep run (ep31 72.20 / 72.54) without an ablation.
+- RadioGalaxyNET M, 3 seeds × 2 inits (6 vs 6), val box / val host / test box / test host: +1.40 ± 1.17 / −0.18 ± 0.93 / +1.00 ± 0.88 / +0.42 ± 0.75: neutral.
+- Removed: a noise-level gain doesn't pay for an extra checkpoint architecture option. Code in `coco_pose/queue/snap/600_final72_o2c_ms_hm/`. Checkpoints trained with it (`kpts_X_obj`) load for torch inference, but export rejects their `decoder.kpt_heatmap_head.*` keys: strip them first.
+
+## mixup — ❌ removed 2026-12-04
+- Change: `train.augs.mixup_prob` / `mixup_epochs`: blend two samples (ratio ~ Beta(32, 32)) after mosaic and keep both targets, off in the clean final epochs, not for sem_seg.
+- COCO X, only tested together with photometric 0.5 (530 vs 510, 10 ep, mixup 0.2 for the first 2/3): −0.03 / −0.01 kpt, +0.01 / −0.22 box; train/val gap 4.10 → 3.64 (gap noise unknown, 515 moved it +0.70); +5% epoch time. Never tested alone or on other data.
+- Removed: no gain, and the biggest of the three aug changes. Code in `coco_pose/queue/snap/530_full10_o2c_photomix/`. Kept, off by default: `train.augs.photometric` (HSV jitter) and `train.augs.multiscale_range` (multiscale 480–800 was neutral at 10 ep, 520: +0.05 / +0.03 kpt, train/val gap −0.56; used for the X kpts recipe).
