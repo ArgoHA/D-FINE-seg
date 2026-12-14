@@ -112,6 +112,9 @@ class TorchCompileModel:
         self.conf_thresh = self._prep_conf(conf_thresh)
 
         self.np_dtype = np.float32
+        # resize output, reused across calls: a fresh array each call is returned to the OS and
+        # page-faulted back in on the next (+2.7 ms per image at 1600x2848 on TRT)
+        self._resized = None
 
         self.compile_mode = compile_mode
         self.compile_dynamic = compile_dynamic
@@ -444,9 +447,14 @@ class TorchCompileModel:
 
     def _preprocess(self, img: NDArray, stride: int = 32, bgr: bool = True) -> torch.tensor:
         if not self.keep_ratio:  # simple resize
-            img = cv2.resize(
-                img, (self.input_size[1], self.input_size[0]), interpolation=cv2.INTER_LINEAR
+            # into a buffer reused across calls (cv2 reallocates it on a shape or dtype change)
+            self._resized = cv2.resize(
+                img,
+                (self.input_size[1], self.input_size[0]),
+                dst=self._resized,
+                interpolation=cv2.INTER_LINEAR,
             )
+            img = self._resized
         elif self.rect:  # keep ratio and cut paddings
             target_height, target_width = self._compute_nearest_size(
                 img.shape[:2], max(*self.input_size)

@@ -64,7 +64,7 @@ One frame, three of the four tasks, one config flag:
 - **Pretrained weights for every task** - detection on COCO (plain and Objects365-pretrained), COCO instance segmentation, Cityscapes semantic segmentation, COCO person keypoints
 - **Multi-channel inputs** - train on RGB + thermal / depth / NIR stacks (4-channel `.npy`), not just RGB
 - **Modern training stack** - Muon optimizer, DDP, EMA, mosaic + affine augs, knowledge distillation, OneCycle, early stopping, rare-class sampling (LVIS repeat-factor), WandB, auto-batch size.
-- **C++ core** - `libdfine.so` for all four tasks: TensorRT plus fused CUDA pre/postprocessing, no dependencies beyond CUDA and TensorRT, built to embed on robots and Jetson boards - a 1080p frame in under 1.6 ms with S ([numbers](#c-core))
+- **C++ core** - `libdfine.so` for all four tasks: TensorRT plus fused CUDA pre/postprocessing, no dependencies beyond CUDA and TensorRT, built to embed on robots and Jetson boards - a 1080p frame in under 1.4 ms with S ([numbers](#c-core))
 - **Beyond the model** - ByteTrack tracking, SAM3 auto-labeling, browser demo, INT8 quantization (OpenVINO / CoreML)
 
 How it works - backbone, encoder and every task's decoder: [docs/arch.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/docs/arch.md).
@@ -87,7 +87,7 @@ Pretrained weights auto-download from [Hugging Face](https://huggingface.co/Argo
 |:--|:--|:--|
 | `pip install dfine-seg` | torch, torchvision, opencv, hydra, wandb, albumentations, … | inference + training |
 | `pip install 'dfine-seg[export]'` | onnx, onnxruntime, openvino, nncf, coremltools | `dfine export` |
-| `pip install 'dfine-seg[trt]'` | tensorrt *(Linux)* | TensorRT engines - build on the target GPU |
+| `pip install 'dfine-seg[trt]'` | TensorRT 11 *(Linux x86_64)* | TensorRT engines - build on the target GPU |
 | `pip install 'dfine-seg[label]'` | transformers | SAM3 auto-labeling |
 | `pip install 'dfine-seg[all]'` | everything above | full setup |
 
@@ -231,7 +231,7 @@ train:
 | `dfine check-errors` | compare predictions against GT, save only mismatches (FP/FN) |
 | `dfine test-batching` | find optimal batch size for your GPU |
 | `dfine ov-int8` | INT8 accuracy-aware quantization for OpenVINO (can take hours) |
-| `dfine trt-int8` | TensorRT INT8 calibration |
+| `dfine trt-int8` | INT8 TensorRT engine: calibrates the convolutions on train images, writes `model_int8.onnx` + `model_int8.engine`. Keeps FP16 accuracy, but is slower than FP16 on TensorRT 11.5 |
 | `dfine main` | train -> export -> bench in sequence (same as the bare `make` target) |
 | `dfine demo` | launch the browser demo (image, webcam, video; SAM3 with `[label]`) |
 | `dfine predict` | run a model on an image or folder, no config needed |
@@ -279,7 +279,7 @@ Enable **DDP** (multi-GPU) by setting `train.ddp.enabled: True` and `train.ddp.n
 | Format | Half Precision | Notes |
 |:-------|:--------------:|:------|
 | **ONNX** | - | With optional fused postprocessor |
-| **TensorRT** | FP16 | Must be exported on the target GPU. **Static input shape only** |
+| **TensorRT** | FP16 | Must be exported on the target GPU and TensorRT version. **Static input shape only** |
 | **OpenVINO** | FP16, INT8 | Single export for FP32 or FP16 (pick during inference) and separate INT8 quantization script |
 | **CoreML** | FP16, INT8 | Cross-platform export, inference on macOS / iOS. FP32 and INT8 exported by default  |
 
@@ -391,8 +391,8 @@ The [C++ core](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md) on 
 
 | | detect | segment | sem_seg | kpts |
 |---|---|---|---|---|
-| blocking, 1 slot | 1.100 ms (909 fps) | 1.580 ms (633 fps) | 1.281 ms (780 fps) | 1.465 ms (682 fps) |
-| async, 4 slots | 0.657 ms (1522 fps) | 1.153 ms (867 fps) | 1.059 ms (944 fps) | 0.929 ms (1077 fps) |
+| blocking, 1 slot | 1.001 ms (999 fps) | 1.364 ms (733 fps) | 1.140 ms (877 fps) | 1.290 ms (775 fps) |
+| async, 4 slots | 0.578 ms (1730 fps) | 0.991 ms (1009 fps) | 0.926 ms (1080 fps) | 0.775 ms (1290 fps) |
 
 ## Outputs
 
@@ -402,7 +402,7 @@ The [C++ core](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md) on 
 | Training history | `output/models/{exp_name}_{date}/history.jsonl` | One JSON line per epoch: val metrics, train loss, LR per param group, mosaic prob, best flag, epoch time |
 | Debug images | `output/debug_images/` | Preprocessed training images (with augmentations) |
 | Eval predictions | `output/eval_preds/` | Val set predictions with GT (green) and preds (blue) |
-| Bench images | `output/bench_imgs/` | Predictions from all exported models |
+| Bench images | `output/bench_imgs/` | Predictions from all exported models (`bench.save_images: False` skips them for a faster bench) |
 | Infer | `output/infer/` | Visualizations + YOLO txt annotations (sem_seg: overlays + PNG label maps) |
 | Check errors | `output/check_errors/` | FP and FN only - for finding mislabeled samples |
 

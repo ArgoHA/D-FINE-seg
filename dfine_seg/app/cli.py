@@ -27,7 +27,7 @@ COMMANDS = {
     "check-errors": ("dfine_seg.dl.check_errors", "dump FP/FN mismatches against ground truth"),
     "test-batching": ("dfine_seg.dl.test_batching", "sweep batch sizes"),
     "ov-int8": ("dfine_seg.dl.ov_int8", "OpenVINO INT8 quantization"),
-    "trt-int8": ("dfine_seg.dl.trt_int8", "TensorRT INT8 calibration"),
+    "trt-int8": ("dfine_seg.dl.trt_int8", "INT8 TensorRT engine (Q/DQ on the convolutions)"),
 }
 
 _ROWS = "\n".join(f"  {c:<15} {h}" for c, (_, h) in COMMANDS.items())

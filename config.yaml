@@ -197,8 +197,7 @@ export: # TensorRT must be done on the inference device
   formats: [onnx, tensorrt, openvino, coreml] # null = all; litert paused (litert-torch caps torch<2.13)
   parity: True # after export, print cosine / max-abs-diff of each backend vs torch on one input
   ov_int8_max_drop: 0.02
-  trt_int8_workspace_gb: 4
-  trt_int8_validate: True
+  trt_int8_calib_images: 256 # random train images that set the INT8 ranges
 
 
 bench:
@@ -209,6 +208,7 @@ bench:
     - openvino
     - coreml
     # - litert  # paused: litert-torch caps torch<2.13
+  save_images: True # draw predictions of every format to train.bench_img_path (slow)
 
 
 infer:

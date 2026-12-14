@@ -18,17 +18,17 @@ supported-markers = [
 ]
 
 [[manifest.dependency-metadata]]
-name = "tensorrt-cu12"
-version = "10.13.3.9"
-requires-dist = ["tensorrt-cu12-bindings==10.13.3.9", "tensorrt-cu12-libs==10.13.3.9"]
+name = "tensorrt-cu13"
+version = "11.5.0.63"
+requires-dist = ["tensorrt-cu13-bindings==11.5.0.63", "tensorrt-cu13-libs==11.5.0.63"]
 
 [[manifest.dependency-metadata]]
-name = "tensorrt-cu12-bindings"
-version = "10.13.3.9"
+name = "tensorrt-cu13-bindings"
+version = "11.5.0.63"
 
 [[manifest.dependency-metadata]]
-name = "tensorrt-cu12-libs"
-version = "10.13.3.9"
+name = "tensorrt-cu13-libs"
+version = "11.5.0.63"
 
 [[package]]
 name = "about-time"
@@ -492,7 +492,7 @@ all = [
     { name = "onnxsim", marker = "sys_platform == 'linux'" },
     { name = "openvino" },
     { name = "pillow-heif" },
-    { name = "tensorrt-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "tensorrt-cu13", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "transformers" },
 ]
 export = [
@@ -513,7 +513,7 @@ label = [
     { name = "transformers" },
 ]
 trt = [
-    { name = "tensorrt-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "tensorrt-cu13", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
 ]
 
 [package.dev-dependencies]
@@ -559,7 +559,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.7.0" },
     { name = "scipy", specifier = ">=1.15.1" },
     { name = "tabulate", specifier = ">=0.9.0" },
-    { name = "tensorrt-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'trt'", specifier = "==10.13.3.9" },
+    { name = "tensorrt-cu13", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'trt'", specifier = "==11.5.0.63" },
     { name = "torch", specifier = ">=2.13.0" },
     { name = "torchmetrics", specifier = ">=1.9.0" },
     { name = "torchvision", specifier = ">=0.28.0" },
@@ -2416,30 +2416,30 @@ wheels = [
 ]
 
 [[package]]
-name = "tensorrt-cu12"
-version = "10.13.3.9"
+name = "tensorrt-cu13"
+version = "11.5.0.63"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "tensorrt-cu12-bindings" },
-    { name = "tensorrt-cu12-libs" },
+    { name = "tensorrt-cu13-bindings" },
+    { name = "tensorrt-cu13-libs" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1a/aa/5a630ac02d05f7bbc774bd11b2bc9a3d31aa0bd7d38b4cfeef06733544b3/tensorrt_cu12-10.13.3.9.tar.gz", hash = "sha256:b507abc536ceeaac3b2e6527bd65100bef19000d204e7072db6fe85f9f859a84", size = 18175, upload-time = "2025-09-05T19:03:16.524Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/22/c8/373256fa3e8722c34785895a7d3bfa750a1922adf4f47107d264281f9831/tensorrt_cu13-11.5.0.63.tar.gz", hash = "sha256:4c76804934c95650235d4d982d82a7778d5eac2b94455ab742c8bada9cfa252d", size = 17978, upload-time = "2026-11-17T20:34:40.794Z" }
 
 [[package]]
-name = "tensorrt-cu12-bindings"
-version = "10.13.3.9"
+name = "tensorrt-cu13-bindings"
+version = "11.5.0.63"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/03/b4/9040435df7db4491b6a9dbac68dfd39ba8de9b79e06cc877c064fe97c2a6/tensorrt_cu12_bindings-10.13.3.9-cp311-none-manylinux_2_28_x86_64.whl", hash = "sha256:33aa9d104c04b008871645a97bd8a1a02279cf498d251df5e767d9d5183e0646", size = 1181763, upload-time = "2025-09-05T19:04:50.567Z" },
-    { url = "https://files.pythonhosted.org/packages/58/cc/8eddae7c3b0bd6d51290624c59f05b51ec3ded917b3689f1975f8dcfc601/tensorrt_cu12_bindings-10.13.3.9-cp312-none-manylinux_2_28_x86_64.whl", hash = "sha256:193174cd0aa5ec7d63943d8d3f84ca9ec525477a9db3a9100bf2f77071b3fae8", size = 1184541, upload-time = "2025-09-05T19:04:03.708Z" },
-    { url = "https://files.pythonhosted.org/packages/71/1c/07281273e6db001f726e365b70d7d648df7da0af2da68eabe83f58622f7c/tensorrt_cu12_bindings-10.13.3.9-cp313-none-manylinux_2_28_x86_64.whl", hash = "sha256:90c7d502682d868a918665f1035b4acb07254bcd76cc551febea9a7009ee6269", size = 1184451, upload-time = "2025-09-05T19:04:26.969Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/ee/077dfff5cf8349427fd82617b34b2f3fd0db57e98c20d2df094389bad68f/tensorrt_cu13_bindings-11.5.0.63-cp311-none-manylinux_2_28_x86_64.whl", hash = "sha256:f2300990ad4036926b52510afe3d38d9a6b8a16c865c10afb6d380e14674add3", size = 1265464, upload-time = "2026-11-17T19:43:48.723Z" },
+    { url = "https://files.pythonhosted.org/packages/33/f3/9fa6861701114a7d4cdbbeb40515966928a8203063cdf7f3cc131292363d/tensorrt_cu13_bindings-11.5.0.63-cp312-none-manylinux_2_28_x86_64.whl", hash = "sha256:fb210dd6fd291c57c449f18a4ae5fffd1ccd6598bd2ccc420e51d253fbb9d16a", size = 1259559, upload-time = "2026-11-17T19:45:19.181Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/bc/821caafcc43f45d2e7a4778335dea2a3f88de4e522acd693538871b43228/tensorrt_cu13_bindings-11.5.0.63-cp313-none-manylinux_2_28_x86_64.whl", hash = "sha256:30a6be939e66418e3ad494f76eb07a4e91e52d4e553b988d650d67e2e8d78c22", size = 1260315, upload-time = "2026-11-17T19:47:12.449Z" },
 ]
 
 [[package]]
-name = "tensorrt-cu12-libs"
-version = "10.13.3.9"
+name = "tensorrt-cu13-libs"
+version = "11.5.0.63"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e1/d3/82b9a603cac94975dbb25d33c7ffb1dba6851980f2dc630f2bf9caf0bffb/tensorrt_cu12_libs-10.13.3.9.tar.gz", hash = "sha256:99d11dd42a27705bcb2ea4e2e0f76817a2a9403d892ec1272c502bd2722ebbd9", size = 703, upload-time = "2025-09-05T18:03:45.78Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/71/14/2e4d8a4b12eba823609b6fcfb5d2f7d4783798aa0b6a39029bb6fa5f22b3/tensorrt_cu13_libs-11.5.0.63.tar.gz", hash = "sha256:6d385462778b233d5a3fdbddd20fba37a0500d1a9aaa6ef06a17e7a40f715dfe", size = 15502, upload-time = "2026-11-17T19:44:07.791Z" }
 
 [[package]]
 name = "threadpoolctl"

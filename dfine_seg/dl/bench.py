@@ -253,7 +253,7 @@ def main(cfg: DictConfig):
     conf_thresh = cfg.train.conf_thresh
     iou_thresh = 0.5
     compute_maps = False
-    to_visualize = True
+    to_visualize = cfg.get("bench", {}).get("save_images", True)
     to_draw_gt = True
     nms = True
 
@@ -312,9 +312,10 @@ def main(cfg: DictConfig):
             )
     else:
         trt_path = models_path / "model.engine"
-        if trt_path.exists() and "tensorrt" in formats_to_bench:
+        trt_int8_path = models_path / "model_int8.engine"
+        if "tensorrt" in formats_to_bench and (trt_path.exists() or trt_int8_path.exists()):
             from dfine_seg.infer.trt_model import TRTModel
-
+        if trt_path.exists() and "tensorrt" in formats_to_bench:
             trt_model = TRTModel(
                 model_path=trt_path,
                 conf_thresh=conf_thresh,
@@ -322,7 +323,6 @@ def main(cfg: DictConfig):
                 keep_ratio=cfg.train.keep_ratio,
                 apply_nms=nms,
             )
-        trt_int8_path = models_path / "model_int8.engine"
         if trt_int8_path.exists() and "tensorrt" in formats_to_bench:
             trt_int8_model = TRTModel(
                 model_path=trt_int8_path,
@@ -411,7 +411,7 @@ def main(cfg: DictConfig):
     )
 
     output_path = Path(cfg.train.bench_img_path)
-    if output_path.exists():
+    if to_visualize and output_path.exists():
         rmtree(output_path)
 
     all_metrics = {}

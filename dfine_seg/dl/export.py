@@ -520,25 +520,68 @@ def export_to_litert(
     return output_path
 
 
+def _fp16_with_fp32_io(model):
+    """The fp16 graph with fp32 inputs and outputs, so engine I/O is the same as an fp32 build."""
+    import onnx
+    from onnx import numpy_helper
+    from onnxconverter_common import float16
+
+    fp32 = onnx.TensorProto.FLOAT
+    fp32_out = {o.name for o in model.graph.output if o.type.tensor_type.elem_type == fp32}
+    # Resize in fp16 too (the converter blocks it by default): an fp32 Resize and its casts cost
+    # 13% engine latency on seg and 11% on sem_seg (TRT 11.5, S, 640)
+    block = [op for op in float16.DEFAULT_OP_BLOCK_LIST if op != "Resize"]
+    model = float16.convert_float_to_float16(model, keep_io_types=True, op_block_list=block)
+    # keep_io_types misses outputs of the ops the converter keeps in fp32 (TopK -> scores) and
+    # casts them to fp16. Make that cast fp32 again: a no-op on the fp32 output.
+    for node in model.graph.node:
+        if node.op_type == "Cast" and node.output[0] in fp32_out:
+            next(a for a in node.attribute if a.name == "to").i = fp32
+    for out in model.graph.output:
+        if out.name in fp32_out:
+            out.type.tensor_type.elem_type = fp32
+    # Resize roi/scales must stay fp32 (ONNX spec), but the converter halves those initializers
+    resize_params = {i for n in model.graph.node if n.op_type == "Resize" for i in n.input[1:3]}
+    for init in model.graph.initializer:
+        if init.name in resize_params and init.data_type == onnx.TensorProto.FLOAT16:
+            values = numpy_helper.to_array(init).astype(np.float32)
+            init.CopyFrom(numpy_helper.from_array(values, init.name))
+    # the fix-ups above only handle Cast producers and initializers: fail here, not in the engine
+    onnx.shape_inference.infer_shapes(model, check_type=True, strict_mode=True)
+    return model
+
+
 def export_to_tensorrt(onnx_file_path: Path, half: bool, max_batch_size: int) -> Path:
     import onnx
     import tensorrt as trt
 
-    tr_logger = trt.Logger(trt.Logger.WARNING)
+    # Strongly typed (TensorRT 11 has no other mode): precision comes from the ONNX tensor types,
+    # not a builder flag. fp16 = the fp32 graph converted in memory.
+    model_bytes = onnx_file_path.read_bytes()
+    if half:
+        model_bytes = _fp16_with_fp32_io(onnx.load_from_string(model_bytes)).SerializeToString()
+
+    class Logger(trt.ILogger):
+        def log(self, severity, msg):
+            # INT8 graphs (trt_int8.py) carry fp16 Q/DQ scales, as ONNX types them; TensorRT
+            # converts them to fp32 and says so for every conv
+            if severity <= trt.ILogger.WARNING and "scales to fp32" not in msg:
+                print(f"[TensorRT] {severity.name}: {msg}", flush=True)
+
+    tr_logger = Logger()
     builder = trt.Builder(tr_logger)
-    network = builder.create_network(1 << int(trt.NetworkDefinitionCreationFlag.EXPLICIT_BATCH))
+    # the flag is needed on TensorRT 10; 11 deprecates it (always on), a later major may drop it
+    strongly_typed = getattr(trt.NetworkDefinitionCreationFlag, "STRONGLY_TYPED", None)
+    network = builder.create_network(0 if strongly_typed is None else 1 << int(strongly_typed))
     parser = trt.OnnxParser(network, tr_logger)
 
-    with open(onnx_file_path, "rb") as model:
-        if not parser.parse(model.read()):
-            errors = "\n".join(str(parser.get_error(i)) for i in range(parser.num_errors))
-            raise RuntimeError(f"TensorRT could not parse {onnx_file_path}:\n{errors}")
+    if not parser.parse(model_bytes):
+        errors = "\n".join(str(parser.get_error(i)) for i in range(parser.num_errors))
+        raise RuntimeError(f"TensorRT could not parse {onnx_file_path}:\n{errors}")
 
     config = builder.create_builder_config()
     # Increase workspace memory to help with larger batch sizes
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 2 << 30)  # 2GB
-    if half:
-        config.set_flag(trt.BuilderFlag.FP16)
 
     if max_batch_size > 1:
         profile = builder.create_optimization_profile()

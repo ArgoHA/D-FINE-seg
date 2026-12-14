@@ -136,15 +136,63 @@ def test_trained_run_must_match_its_config(tmp_path):
         run_from_config(cfg)
 
 
+def _topk_graph(op: str = "Sigmoid"):
+    """x [1, 8] -> op -> TopK(3) -> graph outputs scores (fp32) and idx (int64)."""
+    from onnx import TensorProto, helper
+
+    k = helper.make_tensor("k", TensorProto.INT64, [1], [3])
+    nodes = [
+        helper.make_node(op, ["x"], ["s"], domain="" if op == "Sigmoid" else "bogus"),
+        helper.make_node("TopK", ["s", "k"], ["scores", "idx"]),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        "g",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 8])],
+        [
+            helper.make_tensor_value_info("scores", TensorProto.FLOAT, [1, 3]),
+            helper.make_tensor_value_info("idx", TensorProto.INT64, [1, 3]),
+        ],
+        [k],
+    )
+    opsets = [helper.make_opsetid("", 19), helper.make_opsetid("bogus", 1)]
+    return helper.make_model(graph, opset_imports=opsets, ir_version=10)  # onnxruntime 1.21 max
+
+
+def test_fp16_conversion_keeps_fp32_outputs():
+    """keep_io_types alone leaves a TopK graph output (scores) in fp16, which a client reading
+    fp32 (the C++ core) turns into garbage scores."""
+    onnx = pytest.importorskip("onnx")
+    ort = pytest.importorskip("onnxruntime")
+    pytest.importorskip("onnxconverter_common")
+    import numpy as np
+
+    from dfine_seg.dl.export import _fp16_with_fp32_io
+
+    fp16 = _fp16_with_fp32_io(_topk_graph())
+    assert [o.type.tensor_type.elem_type for o in fp16.graph.output] == [
+        onnx.TensorProto.FLOAT,
+        onnx.TensorProto.INT64,
+    ]
+    x = np.random.default_rng(0).standard_normal((1, 8)).astype(np.float32)
+    sess = ort.InferenceSession(fp16.SerializeToString(), providers=["CPUExecutionProvider"])
+    scores, idx = sess.run(None, {"x": x})
+    want = 1 / (1 + np.exp(-x[0]))
+    assert scores.dtype == np.float32 and idx[0].tolist() == np.argsort(-want)[:3].tolist()
+    np.testing.assert_allclose(scores[0], want[idx[0]], atol=1e-3)
+
+
 @pytest.mark.gpu
-def test_tensorrt_parse_failure_raises(tmp_path):
+@pytest.mark.parametrize("half", [False, True])
+def test_tensorrt_parse_failure_raises(tmp_path, half):
+    onnx = pytest.importorskip("onnx")
     pytest.importorskip("tensorrt")
     from dfine_seg.dl.export import export_to_tensorrt
 
     bad = tmp_path / "bad.onnx"
-    bad.write_bytes(b"not an onnx graph")
+    onnx.save(_topk_graph("NotAnOp"), bad)  # valid ONNX, op unknown to TensorRT
     with pytest.raises(RuntimeError, match="TensorRT could not parse"):
-        export_to_tensorrt(bad, half=True, max_batch_size=1)
+        export_to_tensorrt(bad, half=half, max_batch_size=1)
 
 
 @pytest.mark.slow

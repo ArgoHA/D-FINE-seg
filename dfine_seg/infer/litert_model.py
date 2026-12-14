@@ -29,6 +29,9 @@ class LiteRTModel:
         self.binarize_masks = binarize_masks
         self.mask_threshold = mask_threshold
         self.np_dtype = np.float32
+        # resize output, reused across calls: a fresh array each call is returned to the OS and
+        # page-faulted back in on the next (+2.7 ms per image at 1600x2848 on TRT)
+        self._resized = None
         self.apply_nms = apply_nms
         self.nms_iou_thresh = nms_iou_thresh
         self.labels_to_use = labels_to_use or []
@@ -151,9 +154,14 @@ class LiteRTModel:
 
     def _preprocess(self, img: NDArray, stride: int = 32, bgr: bool = True) -> NDArray:
         if not self.keep_ratio:
-            img = cv2.resize(
-                img, (self.input_size[1], self.input_size[0]), interpolation=cv2.INTER_LINEAR
+            # into a buffer reused across calls (cv2 reallocates it on a shape or dtype change)
+            self._resized = cv2.resize(
+                img,
+                (self.input_size[1], self.input_size[0]),
+                dst=self._resized,
+                interpolation=cv2.INTER_LINEAR,
             )
+            img = self._resized
         elif self.rect:
             target_height, target_width = self._compute_nearest_size(
                 img.shape[:2], max(*self.input_size)
