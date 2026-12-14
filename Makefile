@@ -1,4 +1,4 @@
-.PHONY: main train split export bench infer demo test test-fast test_batching check_errors ov_int8 trt_int8 build cpp cpp_e2e
+.PHONY: main train split tile export bench infer demo test test-fast test_batching check_errors ov_int8 trt_int8 build cpp cpp_e2e
 
 # The `dfine` console script is installed by `uv sync` and handles DDP itself.
 CLI := uv run dfine
@@ -10,6 +10,9 @@ main:
 
 split:
 	$(CLI) split
+
+tile:
+	$(CLI) tile
 
 train:
 	$(CLI) train

@@ -1,6 +1,7 @@
 // Minimal consumer of the core API: load an engine, run one image, print the detections
 // (+ mask stats for segment, keypoints for kpts, class histogram for sem_seg).
-//   dfine_example model.engine frame.ppm [conf]
+//   dfine_example model.engine frame.ppm [conf] [tile_px]
+// tile_px > 0 runs tiled inference (tile_px square tiles, 0.2 overlap).
 // PPM (P6) only, so the example needs no image library; produce one with
 //   ffmpeg -i frame.jpg -pix_fmt rgb24 frame.ppm
 #include <dfine.h>
@@ -27,7 +28,7 @@ static std::vector<uint8_t> read_ppm(const char* path, int& w, int& h) {
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    std::fprintf(stderr, "usage: %s model.engine frame.ppm [conf]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s model.engine frame.ppm [conf] [tile_px]\n", argv[0]);
     return 2;
   }
   int w = 0, h = 0;
@@ -52,32 +53,53 @@ int main(int argc, char** argv) {
   std::printf("engine: %s, input %dx%d, top-K %d | image %dx%d\n", task, info->in_w, info->in_h,
               info->max_det, w, h);
   if (argc > 3) dfine_set_conf(m, (float)atof(argv[3]));
+  const int tile = argc > 4 ? atoi(argv[4]) : 0;
 
-  DfineSlot* s = dfine_slot_create(m);
-  if (!s) {
-    std::fprintf(stderr, "slot failed: %s\n", dfine_last_error());
-    dfine_close(m);
-    return 1;
-  }
+  // Tiled: the tiles are spread over DFINE_TILED_SLOTS slots; slot 0 holds the merged result.
+  DfineSlot* slots[DFINE_TILED_SLOTS] = {};
+  const int n_slots = tile > 0 ? DFINE_TILED_SLOTS : 1;
+  for (int i = 0; i < n_slots; ++i)
+    if (!(slots[i] = dfine_slot_create(m))) {
+      std::fprintf(stderr, "slot failed: %s\n", dfine_last_error());
+      dfine_close(m);
+      return 1;
+    }
+  DfineSlot* s = slots[0];
 
   if (info->task == DFINE_SEM_SEG) {
-    // The label map stays on the device; copy it only because we want to print it.
-    if (dfine_infer(m, s, img.data(), w, h, 0, DFINE_RGB8, 0, nullptr) != DFINE_OK) {
+    // The label map stays on the device (on the engine grid; tiled: stitched at the frame size
+    // into a buffer of ours); copy it only because we want to print it.
+    const int mh = tile > 0 ? h : info->sem_h, mw = tile > 0 ? w : info->sem_w;
+    int32_t* stitched = nullptr;
+    if (tile > 0) cudaMalloc(&stitched, (size_t)mh * mw * 4);
+    DfineStatus st =
+        tile > 0 ? dfine_infer_tiled(m, slots, n_slots, img.data(), w, h, 0, DFINE_RGB8, 0, tile,
+                                     tile, 0.2, nullptr, nullptr, stitched)
+                 : dfine_infer(m, s, img.data(), w, h, 0, DFINE_RGB8, 0, nullptr);
+    if (st != DFINE_OK) {
       std::fprintf(stderr, "infer failed: %s\n", dfine_last_error());
       return 1;
     }
-    std::vector<int32_t> map((size_t)info->sem_h * info->sem_w);
-    cudaMemcpy(map.data(), dfine_sem(s), map.size() * 4, cudaMemcpyDeviceToHost);
+    std::vector<int32_t> map((size_t)mh * mw);
+    cudaMemcpy(map.data(), stitched ? stitched : dfine_sem(s), map.size() * 4,
+               cudaMemcpyDeviceToHost);
+    cudaFree(stitched);
     std::vector<int> hist(256, 0);
     for (int32_t v : map)
       if (v >= 0 && v < 256) ++hist[v];
-    std::printf("label map %dx%d, classes present:", info->sem_h, info->sem_w);
+    std::printf("label map %dx%d, classes present:", mh, mw);
     for (int c = 0; c < 256; ++c)
       if (hist[c]) std::printf(" %d(%.1f%%)", c, 100.0 * hist[c] / map.size());
     std::printf("\n");
   } else {
     DfineDets d;
-    if (dfine_infer(m, s, img.data(), w, h, 0, DFINE_RGB8, 0, &d) != DFINE_OK) {
+    const int nk = info->num_kpts;
+    std::vector<float> kp((size_t)DFINE_MAX_DET * nk * 4);  // kpts engines: [count, nk, 4]
+    DfineStatus st =
+        tile > 0 ? dfine_infer_tiled(m, slots, n_slots, img.data(), w, h, 0, DFINE_RGB8, 0, tile,
+                                     tile, 0.2, &d, nk ? kp.data() : nullptr, nullptr)
+                 : dfine_infer(m, s, img.data(), w, h, 0, DFINE_RGB8, 0, &d);
+    if (st != DFINE_OK) {
       std::fprintf(stderr, "infer failed: %s\n", dfine_last_error());
       return 1;
     }
@@ -100,9 +122,7 @@ int main(int argc, char** argv) {
     }
     // Keypoints are already in image pixels; all points come back, presence is ours to judge.
     if (info->task == DFINE_KPTS && d.count > 0) {
-      const int nk = info->num_kpts;
-      std::vector<float> kp((size_t)d.count * nk * 4);
-      dfine_copy_kpts(s, kp.data(), d.count, 0);
+      if (tile <= 0) dfine_copy_kpts(s, kp.data(), d.count, 0);  // tiled: already on the host
       std::printf("  instance 0 keypoints (presence >= 0.5; * = occluded):\n   ");
       for (int j = 0; j < nk; ++j) {
         const float* p = &kp[(size_t)j * 4];
@@ -112,7 +132,7 @@ int main(int argc, char** argv) {
     }
   }
 
-  dfine_slot_destroy(s);
+  for (int i = 0; i < n_slots; ++i) dfine_slot_destroy(slots[i]);
   dfine_close(m);
   return 0;
 }

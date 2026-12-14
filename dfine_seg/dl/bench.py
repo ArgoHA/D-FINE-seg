@@ -25,10 +25,12 @@ from dfine_seg.dl.utils import (
     poly_abs_to_mask,
     process_boxes,
     process_kpts,
+    tiling_meta,
     visualize,
     visualize_sem_seg,
 )
 from dfine_seg.dl.validator import SemSegValidator, Validator
+from dfine_seg.infer.tiler import Tiler
 
 IS_MACOS = platform.system() == "Darwin"
 
@@ -441,6 +443,8 @@ def main(cfg: DictConfig):
 
     for model_name in list(models.keys()):
         model = models.pop(model_name)  # drop ref so backend frees after its run
+        if tiling := tiling_meta(cfg):  # full images in, tiles merged back
+            model = Tiler(model, **tiling)
         if cfg.task == "sem_seg":
             all_metrics[model_name] = test_model_sem_seg(
                 loader_to_use,

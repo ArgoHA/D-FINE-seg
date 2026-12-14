@@ -43,6 +43,7 @@ from dfine_seg.dl.utils import (
     process_masks,
     save_metrics,
     set_seeds,
+    train_data_path,
     visualize,
     visualize_sem_seg,
     wandb_logger,
@@ -374,8 +375,9 @@ class Trainer:
         if self.is_main:
             OmegaConf.save(cfg, self.path_to_save / "config.yaml")
 
+        self.data_path = train_data_path(cfg)  # under train.tiling: the tiles `dfine tile` cut
         self.base_loader = Loader(
-            root_path=Path(cfg.train.data_path),
+            root_path=self.data_path,
             img_size=tuple(cfg.train.img_size),
             batch_size=batch_size,
             num_workers=cfg.train.num_workers,
@@ -704,7 +706,7 @@ class Trainer:
                         img_paths,
                         gt,
                         preds,
-                        dataset_path=Path(self.cfg.train.data_path) / "images",
+                        dataset_path=self.data_path / "images",
                         path_to_save=self.eval_preds_path,
                         label_to_name=self.label_to_name,
                         kpts_meta=self.kpts_meta,
@@ -731,7 +733,7 @@ class Trainer:
         model = self.ema_model.model if self.ema_model else self.model
         model.eval()
         validator = SemSegValidator(self.num_labels, self.label_to_name, self.ignore_index)
-        labels_dir = Path(self.cfg.train.data_path) / "labels"
+        labels_dir = self.data_path / "labels"
         n_vis = 0
 
         eval_iter = val_loader
@@ -779,7 +781,7 @@ class Trainer:
                             img_path,
                             gt_map=gt,
                             pred_map=pred_full.cpu().numpy().astype(np.uint8),
-                            dataset_path=Path(self.cfg.train.data_path) / "images",
+                            dataset_path=self.data_path / "images",
                             path_to_save=self.eval_preds_path,
                             n_classes=self.num_labels,
                             ignore_index=self.ignore_index,
@@ -1134,7 +1136,7 @@ def _evaluate_checkpoint(cfg, trainer, ddp_enabled, started_at):
 
     if ddp_enabled:
         base_loader = Loader(
-            root_path=Path(cfg.train.data_path),
+            root_path=trainer.data_path,
             img_size=tuple(cfg.train.img_size),
             batch_size=cfg.train.batch_size,
             num_workers=cfg.train.num_workers,

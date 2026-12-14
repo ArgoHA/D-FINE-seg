@@ -20,6 +20,7 @@ from dfine_seg.config.resolve import CONFIG_NAME, DEFAULT_CONFIG, ENV_VAR, find_
 # subcommand -> (module providing a Hydra-decorated main(), help line)
 COMMANDS = {
     "split": ("dfine_seg.etl.split", "split the dataset into train/val(/test)"),
+    "tile": ("dfine_seg.etl.tile", "cut the dataset into train.tiling tiles for training"),
     "train": ("dfine_seg.dl.train", "train a model"),
     "export": ("dfine_seg.dl.export", "export to onnx / tensorrt / openvino / coreml"),
     "bench": ("dfine_seg.dl.bench", "benchmark exported backends against ground truth"),
@@ -77,6 +78,16 @@ def _predict(argv: List[str]) -> int:
     )
     ap.add_argument("--conf", type=float, default=0.5, help="confidence threshold (default 0.5)")
     ap.add_argument("--device", help="cuda | cpu | mps (default: best available)")
+    ap.add_argument(
+        "--tile",
+        type=int,
+        nargs="+",
+        metavar="PX",
+        help="tiled inference for big images / small objects: tile size H [W] in source pixels",
+    )
+    ap.add_argument(
+        "--tile-overlap", type=float, default=0.2, help="share of a tile its neighbour covers"
+    )
     ap.add_argument("-o", "--out", type=Path, help="save annotated images / label maps here")
     args = ap.parse_args(argv)
 
@@ -94,12 +105,16 @@ def _predict(argv: List[str]) -> int:
     import cv2
     import numpy as np
 
-    from dfine_seg import Visualizer, load_model, read_image
+    from dfine_seg import Tiler, Visualizer, load_model, read_image
 
     kwargs = {"conf_thresh": args.conf}
     if args.device:
         kwargs["device"] = args.device
     model = load_model(args.model, task=args.task, **kwargs)
+    if args.tile:
+        model = Tiler(
+            model, args.tile[0] if len(args.tile) == 1 else args.tile[:2], args.tile_overlap
+        )
     names = model.names or {}
     visualizer = Visualizer(model)
 

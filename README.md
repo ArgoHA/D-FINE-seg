@@ -63,7 +63,7 @@ One frame, three of the four tasks, one config flag:
 - **Mask-aware training** - box-cropped BCE + Dice (instance seg), CE + Dice with `ignore_index` (semantic seg), mask costs in matching and mask supervision on denoising queries - train-time only, zero inference cost
 - **Pretrained weights for every task** - detection on COCO (plain and Objects365-pretrained), COCO instance segmentation, Cityscapes semantic segmentation, COCO person keypoints
 - **Multi-channel inputs** - train on RGB + thermal / depth / NIR stacks (4-channel `.npy`), not just RGB
-- **Modern training stack** - Muon optimizer, DDP, EMA, mosaic + affine augs, knowledge distillation, OneCycle, early stopping, rare-class sampling (LVIS repeat-factor), WandB, auto-batch size.
+- **Modern training stack** - Muon optimizer, DDP, EMA, mosaic + affine augs, knowledge distillation, OneCycle, early stopping, rare-class sampling (LVIS repeat-factor), WandB, auto-batch size, tiled training & inference, and dataset caching.
 - **C++ core** - `libdfine.so` for all four tasks: TensorRT plus fused CUDA pre/postprocessing, no dependencies beyond CUDA and TensorRT, built to embed on robots and Jetson boards - a 1080p frame in under 1.4 ms with S ([numbers](#c-core))
 - **Beyond the model** - ByteTrack tracking, SAM3 auto-labeling, browser demo, INT8 quantization (OpenVINO / CoreML)
 
@@ -224,6 +224,7 @@ train:
 |:--|:--|
 | `dfine init` | write `config.yaml` from the packaged template (`--task`, `--model`, `-d`, `--force`) |
 | `dfine split` | create train/val CSV splits (test split if configured) |
+| `dfine tile` | prepare overlapping [training tiles](#tiled-training-and-inference) from existing splits |
 | `dfine train` | train the model |
 | `dfine export` | export to ONNX, TensorRT, OpenVINO, CoreML |
 | `dfine bench` | benchmark all exported models on the val set |
@@ -272,6 +273,8 @@ Enable **DDP** (multi-GPU) by setting `train.ddp.enabled: True` and `train.ddp.n
 | **WandB integration** | Automatic experiment tracking |
 | **Optimal threshold search** | Auto-finds best confidence threshold after training |
 | **Background warm-up** | Ignore background-only images for N initial epochs |
+| **[Tiled training](#tiled-training-and-inference)** | For tiled inference, train on matching tiles first. Set `train.tiling.size`, run `dfine tile` to cut the dataset, then run `dfine train`. |
+| **Decoded-image cache** | `train.cache_images` decodes each image (and sem_seg mask) once into an uncompressed `.npy` under `<data>/.image_cache` and memory-maps it after: for large images when decoding bottlenecks training |
 | **Autoresearch loop** | Research/execute loop for agents (semantic segmentation on Cityscapes), see `experiments/program.md` |
 
 ## Export
@@ -326,6 +329,23 @@ Also provided:
 - `Bytetrack` - simple implementation of object tracker
 - `SAM3` - text-promptable zero-shot segmentation for auto-labeling (multi-class: repeat `--prompt` or pass `"car, person"`; `--classes FILE` maps each class to several synonym prompts; `--task sem_seg` writes dense class-id masks for semantic segmentation)
 - C++ core (`libdfine.so`) for TensorRT engines, plus an NVDEC -> NVENC video app: [cpp/README.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md)
+
+### Tiled training and inference
+
+For small objects in large images, set `train.tiling.size` to match `train.img_size` (e.g. `[640, 640]`). The default overlap is 20%.
+
+After splitting the dataset, run `dfine tile` then `dfine train`. Keep `train.data_path` unchanged. Rerun `dfine tile` after changing the data or tiling settings.
+
+Training reports **per-tile metrics**. Use `dfine bench` for full-image accuracy and latency. It merges predictions automatically, as do `dfine infer` and `dfine check-errors`.
+
+For standalone inference, reuse the training settings with `dfine predict model.pt photo.jpg --tile 640 --tile-overlap 0.2` or Python. Tiling does not support `sem_seg_probs`.
+
+```python
+from dfine_seg import Tiler, load_model, read_image
+
+model = Tiler(load_model("model.pt"), size=640, overlap=0.2)
+out = model(read_image("photo.jpg"), bgr=True)[0]
+```
 
 ### Multi-Object Tracking
 

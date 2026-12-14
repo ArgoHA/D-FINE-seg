@@ -14,9 +14,11 @@ from dfine_seg.dl.utils import (
     abs_xyxy_to_norm_xywh,
     get_latest_experiment_name,
     kpts_meta,
+    tiling_meta,
 )
 from dfine_seg.viz import Visualizer, overlay_sem_seg, sem_seg_palette
 from dfine_seg.infer.byte_track import ByteTrack, Detection
+from dfine_seg.infer.tiler import Tiler
 from dfine_seg.infer.torch_model import TorchModel
 
 VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv"}
@@ -407,6 +409,8 @@ def main(cfg: DictConfig):
     )
     if cfg.task == "kpts":  # live config wins over the checkpoint's thresholds / skeleton
         torch_model.kpts = kpts_meta(cfg)
+    if tiling := tiling_meta(cfg):  # full images in, tiles merged back
+        torch_model = Tiler(torch_model, **tiling)
 
     if data_type == "video" and cfg.train.in_channels != 3:
         raise ValueError(

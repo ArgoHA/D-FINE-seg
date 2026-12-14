@@ -195,3 +195,10 @@ Python api now supports export functionality
 - Faster resize on big images: the inference wrappers reuse their resize buffer (-2.7 ms per 1600x2848 image on TensorRT).
 - `bench.save_images: False` skips drawing the bench images, for a faster `dfine bench`.
 - `make cpp` downloads the matching TensorRT headers on first configure (the pip wheel ships none).
+
+## 2026-12-14 - Tiling (SAHI-style) preprocessing and inference
+
+- `dfine tile` cuts the dataset into overlapping tiles (`train.tiling.size`, 20% overlap) for training; `Tiler` wraps any inference wrapper and merges the tiles back (`dfine predict --tile`, and `dfine bench` / `infer` / `check-errors` under `train.tiling`). The C++ core runs tiles over 4 execution slots (`dfine_infer_tiled`).
+- Tiling does not beat training untiled at the largest input that fits in memory (S, TensorRT 11 FP16, RTX 5070 Ti 16 GB): VisDrone detection tiled 640 F1 0.629 / mAP50-95 0.262 at 7.8 ms vs untiled 1600x2848 0.676 / 0.281 at 8.6 ms; UAVid sem seg a tie (mIoU 0.699 vs 0.697) at 39.2 vs 26.0 ms. Use it when images are too large to train whole.
+- `train.cache_images` decodes each image once into an uncompressed `.npy` cache (3x faster epochs on 4K UAVid tiles).
+- TensorRT batches take the pinned-memory input path: 4 images 12.2 -> 4.9 ms. Wrappers also accept a batch as a list of images.

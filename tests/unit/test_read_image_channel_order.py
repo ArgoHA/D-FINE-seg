@@ -15,6 +15,7 @@ def _build(in_channels):
     """Bypass __init__ to keep the test focused on _read_image."""
     ds = CustomDataset.__new__(CustomDataset)
     ds.in_channels = in_channels
+    ds.image_cache = False
     return ds
 
 

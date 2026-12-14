@@ -100,21 +100,27 @@ __global__ void k_postprocess(const L* labels, const float* boxes, const float* 
 
 // One thread per output pixel per instance (instance on blockIdx.z). The fp16 round trips
 // mirror process_masks: masks.half(), float accumulation, half output vs the threshold.
+// win (tiled results): instance i is upsampled to its tile window (x, y, w, h) instead of the
+// whole grid, with its box in tile pixels, and is zero outside the window (merge_tiles).
 __global__ void k_upsample_masks(const Dets* d, const float* masks, int mh0, int mw0, int cap,
-                                 int h, int w, float bsx, float bsy, float thresh, uint8_t* dst) {
+                                 int h, int w, float bsx, float bsy, float thresh, uint8_t* dst,
+                                 const int4* win) {
   const int i = blockIdx.z;
   const int cnt = d->count < cap ? d->count : cap;
   if (i >= cnt) return;
   const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
   if (x >= w || y >= h) return;
+  const int4 r = win ? win[i] : make_int4(0, 0, w, h);
+  const int tx = x - r.x, ty = y - r.y;
   const float bx1 = d->boxes[i * 4] * bsx, by1 = d->boxes[i * 4 + 1] * bsy;
   const float bx2 = d->boxes[i * 4 + 2] * bsx, by2 = d->boxes[i * 4 + 3] * bsy;
   uint8_t v = 0;
-  if ((float)x >= bx1 && (float)x < bx2 && (float)y >= by1 && (float)y < by2) {  // cleanup_masks
+  if (tx >= 0 && tx < r.z && ty >= 0 && ty < r.w && (float)tx >= bx1 && (float)tx < bx2 &&
+      (float)ty >= by1 && (float)ty < by2) {  // cleanup_masks
     int x0, x1, y0, y1;
     float lx, ly;
-    dfine_src_index(x, (float)mw0 / w, mw0, x0, x1, lx);
-    dfine_src_index(y, (float)mh0 / h, mh0, y0, y1, ly);
+    dfine_src_index(tx, (float)mw0 / r.z, mw0, x0, x1, lx);
+    dfine_src_index(ty, (float)mh0 / r.w, mh0, y0, y1, ly);
     const float* m = masks + (size_t)d->src[i] * mh0 * mw0;
     auto hf = [&](int yy, int xx) { return __half2float(__float2half_rn(m[yy * mw0 + xx])); };
     const float w0 = 1.f - lx, h0 = 1.f - ly;
@@ -123,6 +129,24 @@ __global__ void k_upsample_masks(const Dets* d, const float* masks, int mh0, int
     v = __half2float(__float2half_rn(fmaf(h0, i0, __fmul_rn(ly, i1)))) >= thresh ? 1 : 0;
   }
   dst[((size_t)i * h + y) * w + x] = v;
+}
+
+// Row i of dst = engine mask row d->src[i], for the first n detections.
+__global__ void k_gather_masks(const Dets* d, const float* masks, int plane, float* dst) {
+  const int i = blockIdx.y, p = blockIdx.x * blockDim.x + threadIdx.x;
+  if (p < plane) dst[(size_t)i * plane + p] = masks[(size_t)d->src[i] * plane + p];
+}
+
+// F.interpolate(mode="nearest") of the (sh, sw) label map to a (th, tw) tile at (ox, oy) of the
+// frame, written only over the frame rectangle [x0, x1) x [y0, y1).
+__global__ void k_paste_sem(const int32_t* sem, int sh, int sw, int th, int tw, int ox, int oy,
+                            int x0, int y0, int x1, int y1, int32_t* dst, int dst_w) {
+  const int x = x0 + blockIdx.x * blockDim.x + threadIdx.x;
+  const int y = y0 + blockIdx.y * blockDim.y + threadIdx.y;
+  if (x >= x1 || y >= y1) return;
+  const int sx = min((int)floorf((x - ox) * ((float)sw / tw)), sw - 1);
+  const int sy = min((int)floorf((y - oy) * ((float)sh / th)), sh - 1);
+  dst[(size_t)y * dst_w + x] = sem[sy * sw + sx];
 }
 
 }  // namespace
@@ -147,7 +171,20 @@ void postprocess(const void* labels, bool labels_i64, const float* boxes, const 
 }
 
 void upsample_masks(const Dets* dets, const float* masks, int mh0, int mw0, int cap, int h, int w,
-                    float bsx, float bsy, float thresh, uint8_t* dst, cudaStream_t s) {
+                    float bsx, float bsy, float thresh, uint8_t* dst, cudaStream_t s,
+                    const int4* win) {
   dim3 blk(32, 8), grd((w + 31) / 32, (h + 7) / 8, cap);
-  k_upsample_masks<<<grd, blk, 0, s>>>(dets, masks, mh0, mw0, cap, h, w, bsx, bsy, thresh, dst);
+  k_upsample_masks<<<grd, blk, 0, s>>>(dets, masks, mh0, mw0, cap, h, w, bsx, bsy, thresh, dst,
+                                       win);
+}
+
+void gather_masks(const Dets* dets, const float* masks, int plane, int n, float* dst,
+                  cudaStream_t s) {
+  if (n > 0) k_gather_masks<<<dim3((plane + 255) / 256, n), 256, 0, s>>>(dets, masks, plane, dst);
+}
+
+void paste_sem(const int32_t* sem, int sh, int sw, int th, int tw, int ox, int oy, int x0, int y0,
+               int x1, int y1, int32_t* dst, int dst_w, cudaStream_t s) {
+  dim3 blk(32, 8), grd((x1 - x0 + 31) / 32, (y1 - y0 + 7) / 8);
+  k_paste_sem<<<grd, blk, 0, s>>>(sem, sh, sw, th, tw, ox, oy, x0, y0, x1, y1, dst, dst_w);
 }

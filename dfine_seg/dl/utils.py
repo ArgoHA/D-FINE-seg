@@ -187,6 +187,45 @@ def kpts_meta(cfg) -> Optional[Dict]:
     }
 
 
+def tiling_meta(cfg) -> Optional[Dict]:
+    """train.tiling as plain python, {"size": [h, w], "overlap": x}; None when off."""
+    t = cfg.train.get("tiling") or {}
+    if not t.get("size"):
+        return None
+    size, overlap = t["size"], float(t.get("overlap", 0.2))
+    h, w = (size, size) if isinstance(size, int) else size
+    if not 0 <= overlap < 1:
+        raise ValueError(f"train.tiling.overlap must be in [0, 1), got {overlap}")
+    return {"size": [int(h), int(w)], "overlap": overlap}
+
+
+TILES_META = "tiles.json"  # written last by `dfine tile`: the grid it cut
+
+
+def tiles_dir(cfg) -> Path:
+    """Where `dfine tile` writes the tiles of train.data_path (train.tiling on)."""
+    h, w = tiling_meta(cfg)["size"]
+    return Path(cfg.train.data_path) / f"tiles_{h}x{w}"
+
+
+def train_data_path(cfg) -> Path:
+    """The dataset training reads: train.data_path, or under train.tiling the tiles `dfine tile`
+    cut from it. Export, bench and infer keep the full images and tile them at inference."""
+    t = tiling_meta(cfg)
+    if not t:
+        return Path(cfg.train.data_path)
+    path = tiles_dir(cfg)
+    if not (path / TILES_META).exists():
+        raise FileNotFoundError(f"train.tiling is set, but {path} holds no tiles: run `dfine tile`")
+    made = json.loads((path / TILES_META).read_text())
+    if made["overlap"] != t["overlap"]:
+        raise ValueError(
+            f"{path} was cut with overlap {made['overlap']}, train.tiling.overlap is "
+            f"{t['overlap']}: re-run `dfine tile`"
+        )
+    return path
+
+
 def get_vram_usage():
     if not torch.cuda.is_available():
         return 0
@@ -1444,7 +1483,7 @@ def _probe(cfg, device, target_fraction):
     accum = max(1, cfg.train.b_accum_steps)
 
     base = Loader(
-        Path(cfg.train.data_path), tuple(cfg.train.img_size), 1, 0, cfg, debug_img_processing=False
+        train_data_path(cfg), tuple(cfg.train.img_size), 1, 0, cfg, debug_img_processing=False
     )
     dataset = base.build_dataloaders(distributed=False)[0].dataset
     if cfg.train.ignore_background_epochs and cfg.task != "sem_seg":

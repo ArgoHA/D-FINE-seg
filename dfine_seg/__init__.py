@@ -8,6 +8,7 @@ img = read_image("path/to/image.jpg")
 out = model(img)[0]
 print(out["boxes"], out["scores"], [model.names[int(i)] for i in out["labels"]])
 drawn = Visualizer(model)(img, out)           # annotated BGR copy, any task
+tiled = Tiler(model, size=640)                # same contract, for big images / small objects
 
 from dfine_seg import export
 export("runs/exp/model.pt", ["tensorrt"])     # {"tensorrt": Path("runs/exp/model.engine")}
@@ -20,6 +21,7 @@ export("runs/exp/model.pt", ["tensorrt"])     # {"tensorrt": Path("runs/exp/mode
 from typing import TYPE_CHECKING
 
 from dfine_seg.api.loader import SIZES, TASKS, load_model, pretrained_path, read_image
+from dfine_seg.infer.tiler import Tiler
 from dfine_seg.viz import Visualizer
 
 if TYPE_CHECKING:
@@ -30,6 +32,7 @@ __all__ = [
     "read_image",
     "pretrained_path",
     "Visualizer",
+    "Tiler",
     "SIZES",
     "TASKS",
     "__version__",
