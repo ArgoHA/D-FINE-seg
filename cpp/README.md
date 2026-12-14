@@ -42,9 +42,11 @@ dfine_infer_async(m, slot[i], img, w, h, 0, DFINE_BGR8, 1, stream[i]);
 //     valid once dfine_event(slot[i]) has fired, until the next infer into that slot.
 ```
 
-A **slot** is one execution context - its own TRT context, CUDA graph and buffers. One slot per thread for concurrency; two or three per thread to pipeline. Create them before the threads that use them start issuing other CUDA work (slot creation captures a CUDA graph).
+A **slot** is one execution context - its own TRT context, CUDA graph and buffers. One slot per thread for concurrency; two or three per thread to pipeline. Create them before the threads that use them start issuing other CUDA work (slot creation captures a CUDA graph). Tune concurrency with `dfine_bench --slots 1,2,4,8` on the target GPU.
 
-`examples/bench.cpp` measures this path with no video pipeline in the way - the number to size an embedded target with:
+**Tiled inference** runs overlapping tiles across slots and merges predictions in frame coordinates. Try `dfine_example model.engine frame.ppm 0.5 640` for 640×640 tiles with 20% overlap. See [examples/detect.cpp](examples/detect.cpp) for all four tasks and [dfine.h](include/dfine.h) for the `dfine_infer_tiled` buffer requirements.
+
+`examples/bench.cpp` benchmarks untiled inference without the video pipeline.
 
 ```bash
 ./cpp/build/dfine_bench model.engine                        # 1920x1080, 400 iters, 1/2/4/8 slots
@@ -63,7 +65,7 @@ kpts is the released S COCO-pose model (17 points, 640x640). Gathering and scali
 **Nothing is copied to the host for you, and nothing is upsampled for you.** Detections are ~8 KB, so `dfine_copy_dets` is cheap (keypoints add `count x K x 16` bytes via `dfine_copy_kpts`); masks come back on the engine's own grid and `dfine_upsample_masks` is opt-in, because a full-res upsample the caller did not want is waste (300 instances at 1080p is 1.2 GB; the engine grid is 15 MB). Same reasoning as the Python wrappers, which never force `.cpu()` either.
 Boxes and keypoints come out in the pixel space of the image you passed. Engines must be exported with `train.keep_ratio: False` - the preprocess kernel squishes and has no letterbox path, the same restriction as `TRTModel.gpu_run`.
 
-`examples/detect.cpp` is a complete consumer (`dfine_example model.engine frame.ppm`); both examples build with the core, no ffmpeg needed.
+`examples/detect.cpp` is a complete consumer (`dfine_example model.engine frame.ppm [conf] [tile_px]`); both examples build with the core, no ffmpeg needed.
 
 ## video
 
@@ -93,4 +95,4 @@ To build against another TensorRT, or offline, pass `-DTRT_INCLUDE_DIR=<headers>
 
 ## parity
 
-Core results are identical with the Python wrappers on the same frame, verified per task: detect and segment boxes to 0.000 px, `dfine_upsample_masks` 0 differing pixels out of 39.8 M vs `TRTModel.process_masks` + `cleanup_masks`, sem_seg label map 100 % pixel agreement vs `TRTModel.gpu_run`, kpts boxes, scores and keypoints bit-identical to `TRTModel.gpu_run` (3390 detections on 38 COCO / Cityscapes frames at conf 0.05). The video path is byte-identical to its pre-split output on all three tasks (`--dump` / `--dump-map`).
+Core results are identical with the Python wrappers on the same frame, verified per task: detect and segment boxes to 0.000 px, `dfine_upsample_masks` 0 differing pixels out of 39.8 M vs `TRTModel.process_masks` + `cleanup_masks`, sem_seg label map 100 % pixel agreement vs `TRTModel.gpu_run`, kpts boxes, scores and keypoints bit-identical to `TRTModel.gpu_run` (3390 detections on 38 COCO / Cityscapes frames at conf 0.05). Tiled results matched Python's `Tiler` exactly across all four tasks without resizing. Resized tiles can differ because the Python wrapper uses OpenCV for resizing. The video path is byte-identical to its pre-split output on all three tasks (`--dump` / `--dump-map`).

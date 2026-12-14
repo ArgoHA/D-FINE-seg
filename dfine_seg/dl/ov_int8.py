@@ -12,7 +12,7 @@ from omegaconf import DictConfig
 from dfine_seg.config.resolve import CONFIG_NAME, config_dir
 from dfine_seg.dl.dataset import Loader
 from dfine_seg.dl.train import Trainer
-from dfine_seg.dl.utils import get_latest_experiment_name
+from dfine_seg.dl.utils import get_latest_experiment_name, train_data_path
 from dfine_seg.dl.validator import Validator
 
 
@@ -36,7 +36,7 @@ def main(cfg: DictConfig):
 
     #  Data: val loader (used both for calibration & validation)
     base_loader = Loader(
-        root_path=Path(cfg.train.data_path),
+        root_path=train_data_path(cfg),  # under train.tiling: tiles, as the model sees
         img_size=tuple(cfg.train.img_size),
         batch_size=1,
         num_workers=cfg.train.num_workers,

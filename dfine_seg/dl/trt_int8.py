@@ -28,7 +28,7 @@ from onnx import helper, numpy_helper
 from dfine_seg.config.resolve import CONFIG_NAME, config_dir
 from dfine_seg.dl.dataset import Loader
 from dfine_seg.dl.export import export_to_tensorrt
-from dfine_seg.dl.utils import get_latest_experiment_name
+from dfine_seg.dl.utils import get_latest_experiment_name, train_data_path
 
 PERCENTILE = 99.99  # max |x| clips worse: F1 0.642 vs 0.691 (fp16 0.692), Cityscapes S detect
 N_BINS = 2048
@@ -40,7 +40,7 @@ def calibration_images(cfg: DictConfig, n: int) -> List[np.ndarray]:
     """n random train images as [1, C, H, W] engine inputs (val preprocessing, no augs), kept
     as uint8 (the fp32 input is k / 255, so this is exact at a quarter of the memory)."""
     loader = Loader(
-        root_path=Path(cfg.train.data_path),
+        root_path=train_data_path(cfg),  # under train.tiling: tiles, as the model sees
         img_size=tuple(cfg.train.img_size),
         batch_size=1,
         num_workers=0,

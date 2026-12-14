@@ -80,6 +80,8 @@ class ONNXModel:
         """Auto-read input_size, channel count, and detect graph type from the ONNX model."""
         inp = self.model.get_inputs()[0]
         self.channels = int(inp.shape[1])
+        # images per call (Tiler batches tiles by it): the graph's batch, 8 if dynamic
+        self.max_batch_size = inp.shape[0] if isinstance(inp.shape[0], int) else 8
         h, w = inp.shape[2], inp.shape[3]
         # sem_seg graph = label map [+ probs]; fused detection graphs have >= 3 outputs
         self.output_names = [o.name for o in self.model.get_outputs()]
@@ -229,9 +231,9 @@ class ONNXModel:
             original_sizes.append((inputs.shape[0], inputs.shape[1]))
             processed_sizes.append((processed_inputs[0].shape[1], processed_inputs[0].shape[2]))
 
-        elif isinstance(inputs, np.ndarray) and inputs.ndim == 4:  # batch of images
+        elif isinstance(inputs, (list, np.ndarray)):  # batch: BHWC or a list of HWC arrays
             processed_inputs = np.zeros(
-                (inputs.shape[0], self.channels, self.input_size[0], self.input_size[1]),
+                (len(inputs), self.channels, self.input_size[0], self.input_size[1]),
                 dtype=self.np_dtype,
             )
             for idx, image in enumerate(inputs):

@@ -111,6 +111,10 @@ class TRTModel:
         else:
             raise TypeError(f"Unsupported TensorRT data type: {trt_dtype}")
 
+    @property
+    def max_batch_size(self) -> int:  # the engine profile's max batch (Tiler batches tiles by it)
+        return self._max_batch
+
     def _setup_io_buffers(self):
         """Pre-allocate persistent IO tensors and bind them to the execution context.
 
@@ -167,13 +171,25 @@ class TRTModel:
         H, W = self.input_size
         if self.device == "cuda":
             self._cpu_pinned_hwc = torch.empty(
-                (H, W, self.channels), dtype=torch.uint8, pin_memory=True
+                (self._max_batch, H, W, self.channels), dtype=torch.uint8, pin_memory=True
             )
             self._gpu_hwc = torch.empty(
-                (H, W, self.channels), dtype=torch.uint8, device=self.device
+                (self._max_batch, H, W, self.channels), dtype=torch.uint8, device=self.device
             )
             # recorded at the end of every __call__: the pinned buffer is free again once it fires
             self._call_done = torch.cuda.Event()
+            # views made once (per-call slicing costs ~10 us): per slot, the pinned array; per
+            # batch size b, the [:b] pinned, uint8 GPU (as NCHW) and engine input tensors
+            self._pinned_np = [t.numpy() for t in self._cpu_pinned_hwc]
+            self._staging = [None] + [
+                (
+                    self._cpu_pinned_hwc[:b],
+                    self._gpu_hwc[:b],
+                    self._gpu_hwc[:b].permute(0, 3, 1, 2),
+                    self._input_tensor[:b],
+                )
+                for b in range(1, self._max_batch + 1)
+            ]
 
     def _capture_graphs(self) -> None:
         """Capture one CUDA graph per batch size, 1..max_batch, up front.
@@ -298,7 +314,7 @@ class TRTModel:
         new_shape = [int(round(dim * scale)) for dim in shape]
         return [max(stride, int(np.ceil(dim / stride) * stride)) for dim in new_shape]
 
-    def _preprocess_to_pinned(self, img: NDArray, bgr: bool = True) -> None:
+    def _preprocess_to_pinned(self, img: NDArray, bgr: bool = True, slot: int = 0) -> None:
         """Resize into the pinned HWC uint8 buffer. 3ch BGR path also does
         BGR->RGB (cv2 source); 3ch RGB (.npy) and >3ch (np.load, RGB+extras)
         skip the swap."""
@@ -318,10 +334,11 @@ class TRTModel:
         # queued (sem_seg postprocess never syncs): overwriting the buffer before it ran would
         # feed that call this image. No cost when the previous call has already finished.
         self._call_done.synchronize()
+        dst = self._pinned_np[slot]
         if self.channels == 3 and bgr:
-            cv2.cvtColor(resized, cv2.COLOR_BGR2RGB, dst=self._cpu_pinned_hwc.numpy())
+            cv2.cvtColor(resized, cv2.COLOR_BGR2RGB, dst=dst)
         else:
-            np.copyto(self._cpu_pinned_hwc.numpy(), resized)
+            np.copyto(dst, resized)
 
     def _preprocess(self, img: NDArray, stride: int = 32, bgr: bool = True) -> NDArray:
         """CPU-only preprocess used by the batched fall-back path."""
@@ -354,16 +371,23 @@ class TRTModel:
         return img
 
     def _prepare_inputs(self, inputs, bgr: bool = True):
-        # Single image fast path: avoid np->torch->pin->H2D->fp32 round-trip.
-        if isinstance(inputs, np.ndarray) and inputs.ndim == 3 and self.device == "cuda":
-            H, W = self.input_size
-            self._preprocess_to_pinned(inputs, bgr=bgr)
-            self._gpu_hwc.copy_(self._cpu_pinned_hwc, non_blocking=True)
+        # Fast path (an image, or a batch that fits the engine): uint8 into pinned memory, then
+        # H2D and the fp32 cast on the GPU, avoiding the np->torch->pin->H2D->fp32 round-trip.
+        imgs = [inputs] if isinstance(inputs, np.ndarray) and inputs.ndim == 3 else inputs
+        if (
+            self.device == "cuda"
+            and isinstance(inputs, (np.ndarray, list))
+            and len(imgs) <= self._max_batch
+        ):
+            B, (H, W) = len(imgs), self.input_size
+            for i, img in enumerate(imgs):
+                self._preprocess_to_pinned(img, bgr=bgr, slot=i)
+            pinned, gpu, gpu_nchw, inp = self._staging[B]
+            gpu.copy_(pinned, non_blocking=True)
             # HWC uint8 view -> CHW; copy_ does the cast to fp32 into the engine input.
-            chw_view = self._gpu_hwc.permute(2, 0, 1)
-            self._input_tensor[0].copy_(chw_view, non_blocking=True)
-            self._input_tensor.div_(255.0)
-            return self._input_tensor, [(H, W)], [(inputs.shape[0], inputs.shape[1])]
+            inp.copy_(gpu_nchw, non_blocking=True)
+            inp.div_(255.0)
+            return self._input_tensor, [(H, W)] * B, [img.shape[:2] for img in imgs]
 
         # Generic / batched / CPU path: keep original behavior.
         original_sizes: List[Tuple[int, int]] = []
@@ -373,9 +397,9 @@ class TRTModel:
             processed_inputs = self._preprocess(inputs, bgr=bgr)[None]
             original_sizes.append((inputs.shape[0], inputs.shape[1]))
             processed_sizes.append((processed_inputs[0].shape[1], processed_inputs[0].shape[2]))
-        elif isinstance(inputs, np.ndarray) and inputs.ndim == 4:  # batch of images
+        elif isinstance(inputs, (list, np.ndarray)):  # batch: BHWC or a list of HWC arrays
             processed_inputs = np.zeros(
-                (inputs.shape[0], self.channels, self.input_size[0], self.input_size[1]),
+                (len(inputs), self.channels, self.input_size[0], self.input_size[1]),
                 dtype=self.np_dtype,
             )
             for idx, image in enumerate(inputs):

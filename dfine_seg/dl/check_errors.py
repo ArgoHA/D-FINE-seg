@@ -22,10 +22,12 @@ from dfine_seg.dl.utils import (
     abs_xyxy_to_norm_xywh,
     get_latest_experiment_name,
     norm_xywh_to_abs_xyxy,
+    tiling_meta,
     vis_one_box,
 )
 from dfine_seg.dl.validator import match_instances
 from dfine_seg.viz import overlay_sem_seg, sem_seg_palette
+from dfine_seg.infer.tiler import Tiler
 from dfine_seg.infer.torch_model import TorchModel
 
 
@@ -287,6 +289,8 @@ def main(cfg: DictConfig) -> None:
         channels=cfg.train.in_channels,
         task=task,
     )
+    if tiling := tiling_meta(cfg):  # full images in, tiles merged back
+        model = Tiler(model, **tiling)
     base_loader = Loader(
         root_path=Path(cfg.train.data_path),
         img_size=tuple(cfg.train.img_size),

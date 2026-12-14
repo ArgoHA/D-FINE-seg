@@ -225,9 +225,9 @@ class CoreMLModel:
             original_sizes.append((inputs.shape[0], inputs.shape[1]))
             processed_sizes.append((processed_inputs[0].shape[1], processed_inputs[0].shape[2]))
 
-        elif isinstance(inputs, np.ndarray) and inputs.ndim == 4:  # batch of images
+        elif isinstance(inputs, (list, np.ndarray)):  # batch: BHWC or a list of HWC arrays
             processed_inputs = np.zeros(
-                (inputs.shape[0], self.channels, self.input_size[0], self.input_size[1]),
+                (len(inputs), self.channels, self.input_size[0], self.input_size[1]),
                 dtype=self.np_dtype,
             )
             for idx, image in enumerate(inputs):

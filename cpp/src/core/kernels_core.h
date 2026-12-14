@@ -30,5 +30,17 @@ void postprocess(const void* labels, bool labels_i64, const float* boxes, const 
 // Engine masks [K, mh0, mw0] -> uint8 [min(count, cap), h, w], bilinear-upsampled in fp16,
 // thresholded and zeroed outside each instance's own box. Mirrors TRTModel.process_masks +
 // cleanup_masks. (bsx, bsy) scale boxes from their current space into the (w, h) grid.
+// win (tiled results, else null): per instance its tile (x0, y0, tw, th) in the (w, h) grid;
+// the mask is upsampled to that tile, boxes are in tile pixels, and it is zero outside.
 void upsample_masks(const Dets* dets, const float* masks, int mh0, int mw0, int cap, int h, int w,
-                    float bsx, float bsy, float thresh, uint8_t* dst, cudaStream_t s);
+                    float bsx, float bsy, float thresh, uint8_t* dst, cudaStream_t s,
+                    const int4* win = nullptr);
+
+// dst rows 0..n-1 = engine mask rows dets->src[0..n-1] ([plane] floats each).
+void gather_masks(const Dets* dets, const float* masks, int plane, int n, float* dst,
+                  cudaStream_t s);
+
+// Label map (sh, sw) -> NEAREST-resized to a (th, tw) tile at (ox, oy) of a frame `dst_w` wide,
+// like F.interpolate(mode="nearest"); only the frame rectangle [x0, x1) x [y0, y1) is written.
+void paste_sem(const int32_t* sem, int sh, int sw, int th, int tw, int ox, int oy, int x0, int y0,
+               int x1, int y1, int32_t* dst, int dst_w, cudaStream_t s);

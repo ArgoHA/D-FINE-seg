@@ -62,6 +62,7 @@ class TorchModel:
         self.debug_mode = False
         self.binarize_masks = binarize_masks
         self.mask_threshold = mask_threshold
+        self.max_batch_size = 8  # images per call Tiler sends; any batch runs, this bounds memory
 
         if not device:
             self.device = "cpu"
@@ -406,9 +407,9 @@ class TorchModel:
             original_sizes.append((inputs.shape[0], inputs.shape[1]))
             processed_sizes.append((processed_inputs[0].shape[1], processed_inputs[0].shape[2]))
 
-        elif isinstance(inputs, np.ndarray) and inputs.ndim == 4:  # batch of images
+        elif isinstance(inputs, (list, np.ndarray)):  # batch: BHWC or a list of HWC arrays
             processed_inputs = np.zeros(
-                (inputs.shape[0], self.channels, self.input_size[0], self.input_size[1]),
+                (len(inputs), self.channels, self.input_size[0], self.input_size[1]),
                 dtype=np.uint8,
             )
             for idx, image in enumerate(inputs):

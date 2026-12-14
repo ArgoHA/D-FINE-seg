@@ -6,7 +6,7 @@ import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import albumentations as A
 import cv2
@@ -324,6 +324,23 @@ def photometric_augs(cfg, in_channels: int) -> list:
     return [A.ColorJitter(brightness=0.4, contrast=0.0, saturation=0.7, hue=0.015, p=p)]
 
 
+def cached_read(path: Path, root: Path, read: Callable) -> Optional[np.ndarray]:
+    """train.cache_images: `read(path)` decoded once into an uncompressed .npy under
+    root/.image_cache (rebuilt when the source is newer), memory-mapped after that: a read is a
+    copy out of the page cache instead of a decode. Read-only: callers copy."""
+    npy = root / ".image_cache" / f"{path.relative_to(root)}.npy"
+    if npy.exists() and npy.stat().st_mtime >= path.stat().st_mtime:
+        return np.load(npy, mmap_mode="r")
+    arr = read(path)
+    if arr is not None:
+        npy.parent.mkdir(parents=True, exist_ok=True)
+        tmp = npy.with_name(f"{npy.name}.{os.getpid()}.tmp")
+        with open(tmp, "wb") as f:  # loader workers may race on a file: only whole ones land
+            np.save(f, arr)
+        os.replace(tmp, npy)
+    return arr
+
+
 def multiscale_size(h: int, w: int, side: int) -> Tuple[int, int]:
     """(h, w) scaled so the long side is `side`, each side rounded to a multiple of 32."""
     s = side / max(h, w)
@@ -377,6 +394,7 @@ class CustomDataset(Dataset):
         self.keep_ratio = cfg.train.keep_ratio
         self.use_one_class = cfg.train.use_one_class
         self.cases_to_debug = 100
+        self.image_cache = bool(cfg.train.get("cache_images", False))
 
         self._init_augs(cfg)
 
@@ -594,7 +612,10 @@ class CustomDataset(Dataset):
         cv2.imwrite(str(save_path), cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR))
 
     def _read_image(self, path) -> Optional[np.ndarray]:
-        return read_image_rgb(path, self.in_channels)
+        if not self.image_cache:
+            return read_image_rgb(path, self.in_channels)
+        image = cached_read(path, self.root_path, lambda p: read_image_rgb(p, self.in_channels))
+        return None if image is None else np.array(image)  # off the cache's read-only map
 
     def _get_data(self, idx) -> Tuple[np.ndarray, np.ndarray]:
         """
@@ -983,6 +1004,7 @@ class SemSegDataset(Dataset):
         self.mosaic_prob = resolve_mosaic_prob(cfg) if mode == "train" else 0.0
         self.ignore_background = False
         self.keep_ratio = cfg.train.keep_ratio
+        self.image_cache = bool(cfg.train.get("cache_images", False))
         self._init_augs(cfg)
 
     @property
@@ -1093,19 +1115,25 @@ class SemSegDataset(Dataset):
         save_dir.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(save_dir / f"{idx}_idx_{img_path.stem}_debug.jpg"), image_np)
 
+    def _read(self, path: Path, read: Callable) -> Optional[np.ndarray]:
+        if not self.image_cache:
+            return read(path)
+        arr = cached_read(path, self.root_path, read)
+        return None if arr is None else np.array(arr)  # off the cache's read-only map
+
     def _load_image_mask(self, idx: int):
         """Load one (image HWC, mask HW) pair at native resolution, or None if unreadable."""
         image_path = Path(self.split.iloc[idx].values[0])
         full_path = self.root_path / "images" / f"{image_path}"
         try:
-            image = read_image_rgb(full_path, self.in_channels)
+            image = self._read(full_path, lambda p: read_image_rgb(p, self.in_channels))
         except ValueError as e:
             logger.warning(f"Skipping {full_path}: {e}")
             return None
         if image is None:
             return None
         mask_path = self.root_path / "labels" / f"{image_path.stem}.png"
-        mask = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE)
+        mask = self._read(mask_path, lambda p: cv2.imread(str(p), cv2.IMREAD_GRAYSCALE))
         if mask is None:
             logger.warning(f"Skipping {full_path}: can't read mask")
             return None

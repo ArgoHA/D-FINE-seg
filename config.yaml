@@ -41,6 +41,15 @@ train:
     6: motorcycle
     7: bicycle
 
+  img_size: [640, 640] # (h, w)
+  in_channels: 3 # 3 = RGB (default). >3 expects .npy stacks (RGB+extras) - see README
+  keep_ratio: False # image aspect ratio, if True - image will be padded
+
+  # SAHI-style tiling
+  tiling:
+    size: null # [h, w] tile in source-image pixels, null = off. Each tile is resized to img_size
+    overlap: 0.2 # share of a tile its neighbour also covers
+
   use_one_class: False
   # LVIS repeat-factor sampling: draw train images with rare classes more often (not under DDP)
   rare_class_sampling: false # not supported in DDP setup
@@ -89,9 +98,6 @@ train:
   - mAP_50 # will be swapped with mask version for task = segment
   - iou
 
-  img_size: [640, 640] # (h, w)
-  in_channels: 3 # 3 = RGB (default). >3 expects .npy stacks (RGB+extras) - see README
-  keep_ratio: False # image aspect ratio, if True - image will be padded
   to_visualize_eval: True # save images with gt and preds
   debug_img_processing: True # save images after preprocessing
 
@@ -106,6 +112,7 @@ train:
   early_stopping: 0 # 0 - no early stopping
   ignore_background_epochs: 0 # background images not used for N epochs in train set. Ignored for sem_seg
   num_workers: 12 # In DDP used per GPU. Go lower if RAM is tight for segmentation
+  cache_images: False # decode each image (and sem_seg mask) once into an uncompressed .npy
   mask_batch_size: 150 # number of images to process at once when computing mask metrics
   freeze_except_mask: False # freeze everything except MaskDecoder
 
