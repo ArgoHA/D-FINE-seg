@@ -49,9 +49,9 @@ jobs:
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: >
           uv sync
-          --no-install-package tensorrt-cu12
-          --no-install-package tensorrt-cu12-libs
-          --no-install-package tensorrt-cu12-bindings
+          --no-install-package tensorrt-cu13
+          --no-install-package tensorrt-cu13-libs
+          --no-install-package tensorrt-cu13-bindings
 
       - name: Run fast tests (no GPU, no pretrained weights)
         run: uv run --no-sync pytest -q -m "not slow and not gpu"

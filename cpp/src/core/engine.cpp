@@ -49,6 +49,9 @@ TrtEngine::TrtEngine(const std::string& path) {
     }
   }
   if (!sem_seg && k == 0) throw std::runtime_error("unexpected engine IO: no labels output");
+  if (!sem_seg && (engine_->getTensorDataType("boxes") != nvinfer1::DataType::kFLOAT ||
+                   engine_->getTensorDataType("scores") != nvinfer1::DataType::kFLOAT))
+    throw std::runtime_error("boxes and scores outputs must be fp32");
   if (has_masks && engine_->getTensorDataType("masks") != nvinfer1::DataType::kFLOAT)
     throw std::runtime_error("masks output must be fp32");
   if (n_kpts && engine_->getTensorDataType("kpts") != nvinfer1::DataType::kFLOAT)

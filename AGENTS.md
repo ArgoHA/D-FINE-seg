@@ -44,8 +44,10 @@ training, export, accuracy or inference latency, follow the module guide in `scr
 ## Export constraints
 
 - ONNX and TensorRT graphs must not contain GridSample: TensorRT (10.13 to 11.4) mis-executes it in the deformable attention (batch-slot-dependent results, accuracy loss even at batch 1). `bilinear_gather` replaces it during ONNX export. Its layout (one row gather per corner and level) is the measured best across TensorRT, OpenVINO and ONNX Runtime; per-element gathers and gathers merged over corners or levels were slower. The OpenVINO IR keeps GridSample (`export_with_grid_sample`): the bug does not apply there, and the gathers cost ~30% on the Intel iGPU (same speed on CPU).
+- TensorRT engines are built strongly typed on TensorRT 10 and 11 (11 has no weak typing): FP16 comes from converting the ONNX in memory (`_fp16_with_fp32_io`), never from a builder flag.
 - Do not retry the rejected segment TensorRT graph fusions (mask-feature output, fp16 mask output,
   in-graph NMS). The measured wins are already in the client wrappers.
+- `dfine trt-int8` is slower than fp16 on TensorRT 11.5 (quantize steps stay separate kernels). Do not retry Q/DQ placement subsets, ModelOpt or builder optimization level 5: all measured slower.
 - Semantic segmentation intentionally uses argmax followed by nearest-neighbor resize. Upsampling
   logits before argmax improved mIoU only slightly and increased TensorRT latency substantially.
 

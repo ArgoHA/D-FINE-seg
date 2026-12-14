@@ -1,3 +1,4 @@
+import threading
 from typing import Dict, List, Tuple
 
 import cv2
@@ -74,6 +75,10 @@ class TorchModel:
         self.conf_thresh = self._prep_conf(conf_thresh)
 
         self.np_dtype = np.float32
+        # resize output, reused across calls: a fresh array each call is returned to the OS and
+        # page-faulted back in on the next (+2.7 ms per image at 1600x2848 on TRT). One buffer
+        # per thread: this wrapper may be called from several threads at once.
+        self._local = threading.local()
 
         self._load_model()
         self._test_pred()
@@ -358,9 +363,14 @@ class TorchModel:
 
     def _preprocess(self, img: NDArray, stride: int = 32, bgr: bool = True) -> torch.tensor:
         if not self.keep_ratio:  # simple resize
-            img = cv2.resize(
-                img, (self.input_size[1], self.input_size[0]), interpolation=cv2.INTER_LINEAR
+            # into this thread's reused buffer (cv2 reallocates it on a shape or dtype change)
+            self._local.resized = cv2.resize(
+                img,
+                (self.input_size[1], self.input_size[0]),
+                dst=getattr(self._local, "resized", None),
+                interpolation=cv2.INTER_LINEAR,
             )
+            img = self._local.resized
         elif self.rect:  # keep ratio and cut paddings
             target_height, target_width = self._compute_nearest_size(
                 img.shape[:2], max(*self.input_size)

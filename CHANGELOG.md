@@ -180,3 +180,18 @@ Python api now supports export functionality
 
 - update OpenVINO version as there was a bug in intel GPUs with FP16.
 - `dfine export` on a machine without CUDA exports on the CPU and skips TensorRT, with a warning, so `pip install 'dfine-seg[export]'` followed by `dfine export` works on CPU-only OpenVINO machines.
+
+## 2026-12-14 - TensorRT 11
+
+- TensorRT 10.13 -> 11.5 (`tensorrt-cu13`). Engines are built strongly typed: FP16 comes from converting the ONNX graph, engine inputs and outputs stay FP32. **Re-export your engines**: TensorRT 10 engines do not load on 11. Accuracy is unchanged.
+- Engines build ~10x faster and run faster on every task (S models, RTX 5070 Ti):
+
+| | detect | segment | sem_seg | kpts |
+|---|---|---|---|---|
+| Engine build | 315 -> 30 s | 336 -> 33 s | 302 -> 18 s | 303 -> 37 s |
+| C++ core, 1080p frame | 1.058 -> 1.001 ms | 1.546 -> 1.364 ms | 1.261 -> 1.140 ms | 1.375 -> 1.290 ms |
+
+- `dfine trt-int8` works on TensorRT 11: it calibrates the convolutions itself and writes an INT8 `model_int8.onnx` next to the engine. It keeps FP16 accuracy, but on TensorRT 11.5 it is slower than FP16.
+- Faster resize on big images: the inference wrappers reuse their resize buffer (-2.7 ms per 1600x2848 image on TensorRT).
+- `bench.save_images: False` skips drawing the bench images, for a faster `dfine bench`.
+- `make cpp` downloads the matching TensorRT headers on first configure (the pip wheel ships none).

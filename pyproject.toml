@@ -72,12 +72,11 @@ export = [
     "onnxsim>=0.4.36; sys_platform == 'linux'",
     "openvino>=2026.2.0,<2027",
 ]
-# ~1 GB of CUDA-specific wheels; the engine must be built on the target GPU anyway.
-# tensorrt-cu12 directly, not the `tensorrt` meta package: that one resolves to cu13 for
-# pip users (uv overrides don't ship in the wheel), whose cuda-runtime dep is a deprecated
-# stub that fails to build. Exact on purpose: the overrides below are keyed to this version.
-# x86_64 only: the bindings ship no Linux ARM wheels, and uv>=0.13 refuses to lock otherwise.
-trt = ["tensorrt-cu12==10.13.3.9; sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# ~4.5 GB of CUDA-specific libraries; the engine must be built on the target GPU anyway.
+# tensorrt-cu13 directly (CUDA 13, like torch), not the `tensorrt` meta package, so the CUDA
+# major is explicit. Exact on purpose: the overrides below are keyed to this version.
+# x86_64 only: the only tested platform (Jetson uses the TensorRT that comes with JetPack).
+trt = ["tensorrt-cu13==11.5.0.63; sys_platform == 'linux' and platform_machine == 'x86_64'"]
 # SAM3 pre-annotation (dfine_seg/etl/sam_labels.py).
 label = ["transformers>=5.15.0"]
 # The demo (dfine_seg/app/demo.py) is standard library only now. Kept empty so existing
@@ -164,19 +163,19 @@ environments = [
 dfine-seg = { workspace = true }
 
 [[tool.uv.dependency-metadata]]
-name = "tensorrt-cu12"
-version = "10.13.3.9"
+name = "tensorrt-cu13"
+version = "11.5.0.63"
 requires-dist = [
-    "tensorrt-cu12-bindings==10.13.3.9",
-    "tensorrt-cu12-libs==10.13.3.9",
+    "tensorrt-cu13-bindings==11.5.0.63",
+    "tensorrt-cu13-libs==11.5.0.63",
 ]
 
 [[tool.uv.dependency-metadata]]
-name = "tensorrt-cu12-bindings"
-version = "10.13.3.9"
+name = "tensorrt-cu13-bindings"
+version = "11.5.0.63"
 requires-dist = []
 
 [[tool.uv.dependency-metadata]]
-name = "tensorrt-cu12-libs"
-version = "10.13.3.9"
+name = "tensorrt-cu13-libs"
+version = "11.5.0.63"
 requires-dist = []

@@ -7,7 +7,7 @@ Two targets from one source tree:
 | **core** (`libdfine.so` + `include/dfine.h`) | engine + fused pre/postprocess kernels. Embed it in your software. | none | `make cpp` |
 | **video** (`dfine_e2e`) | NVDEC -> core -> GPU overlay -> NVENC, annotated mp4 out. | ffmpeg, NVDEC, NVENC | `make cpp_e2e` |
 
-The core is what ships to a robot or a drone: `readelf -d libdfine.so` lists only `libnvinfer.so.10`, `libcudart.so.12` and libc. The video app is one *consumer* of it.
+The core is what ships to a robot or a drone: `readelf -d libdfine.so` lists only `libnvinfer.so.11` (the TensorRT major it was built against), `libcudart.so.12` and libc. The video app is one *consumer* of it.
 
 The task follows the engine: `labels/boxes/scores` = detect, `+ masks` = instance segmentation, `+ kpts` = keypoints, an int32 `sem_seg` map = semantic segmentation (an `export.sem_seg_probs` output is ignored).
 
@@ -55,8 +55,8 @@ RTX 5070 Ti, 1920x1080 frame already on the GPU:
 
 | | detect | segment | sem_seg | kpts |
 |---|---|---|---|---|
-| blocking, 1 slot | 1.100 ms (909 fps) | 1.580 ms (633 fps) | 1.281 ms (780 fps) | 1.465 ms (682 fps) |
-| async, 4 slots | 0.657 ms (1522 fps) | 1.153 ms (867 fps) | 1.059 ms (944 fps) | 0.929 ms (1077 fps) |
+| blocking, 1 slot | 1.001 ms (999 fps) | 1.364 ms (733 fps) | 1.140 ms (877 fps) | 1.290 ms (775 fps) |
+| async, 4 slots | 0.578 ms (1730 fps) | 0.991 ms (1009 fps) | 0.926 ms (1080 fps) | 0.775 ms (1290 fps) |
 
 kpts is the released S COCO-pose model (17 points, 640x640). Gathering and scaling the points is fused into the postprocess kernel: +0.6 us per frame at 4 people, +6 us at 203 detections (conf 0).
 
@@ -84,6 +84,12 @@ make cpp CUDA_ARCH=87     # Jetson Orin;  89 = Ada,  86 = Ampere,  120 = RTX 50x
 ```
 
 Everything else is ordinary ABI matching: the engine itself is GPU- and TensorRT-version specific (build it on the target), and the `.so` must find the same TensorRT major version it was built against.
+
+## TensorRT version
+
+`make cpp` links the TensorRT runtime in the repo's `.venv` (the `[trt]` extra), so it loads the engines `dfine export` builds there. The wheel ships no headers: the first configure downloads that version's from the [NVIDIA/TensorRT](https://github.com/NVIDIA/TensorRT) tag into `cpp/build`. Without a venv runtime (e.g. on a Jetson) it uses the system TensorRT and its headers (`libnvinfer-headers-dev`, part of JetPack).
+
+To build against another TensorRT, or offline, pass `-DTRT_INCLUDE_DIR=<headers>` and/or `-DTRT_LIB_DIR=<runtime>` to `cmake -S cpp -B cpp/build`. CMake caches these paths: delete `cpp/build` when switching TensorRT versions.
 
 ## parity
 
