@@ -936,6 +936,30 @@ def _resolve(ckpt: Path, task: Optional[str], img_size) -> Tuple[Dict[str, torch
     return state_dict, spec
 
 
+def _engine_from_onnx(onnx_path: Path, half: bool, max_batch_size: int) -> Path:
+    """TensorRT engine from an ONNX graph `export` wrote, without torch or the checkpoint."""
+    import onnx
+
+    dims = onnx.load(str(onnx_path), load_external_data=False).graph.input[0].type.tensor_type
+    dims = [d.dim_value for d in dims.shape.dim]  # 0 = dynamic
+    if 0 in dims[1:]:
+        raise ValueError(
+            f"{onnx_path.name} has a dynamic input size (exported with dynamic_input=True); "
+            "TensorRT engines are static, so export the ONNX with dynamic_input=False"
+        )
+    if dims[0] == 0 and max_batch_size == 1:
+        raise ValueError(
+            f"{onnx_path.name} has a dynamic batch axis: pass the max_batch_size it was "
+            "exported with"
+        )
+    if dims[0] != 0 and max_batch_size > 1:
+        raise ValueError(
+            f"{onnx_path.name} has a static batch of {dims[0]}: export the ONNX with "
+            f"max_batch_size={max_batch_size} for a batched engine"
+        )
+    return export_to_tensorrt(onnx_path, half, max_batch_size)
+
+
 def export(
     ckpt: str | Path,
     formats: str | Iterable[str] | None = ("onnx",),
@@ -958,7 +982,12 @@ def export(
     from dfine_seg import export
 
     paths = export("weights/coco_s.pt", ["tensorrt"])  # {"tensorrt": weights/coco_s.engine}
+    paths = export("weights/coco_s.onnx", "tensorrt")  # engine from an exported ONNX
     ```
+
+    From an `.onnx` (the graph `export` writes, e.g. copied from the training machine to a
+    Jetson) it only builds the TensorRT engine, next to the `.onnx`: input size and batch come
+    from the graph, only `half` and `max_batch_size` apply, and torch is not used.
 
     The architecture is read from the weights. Input size (h, w): `img_size` (an int means
     square), else the checkpoint's metadata, else a `config.yaml` next to it, else 640x640.
@@ -985,6 +1014,18 @@ def export(
     formats = (formats,) if isinstance(formats, str) else tuple(formats)
     if unknown := [f for f in formats if f not in FORMATS]:
         raise ValueError(f"unknown export format(s) {unknown}; choose from {FORMATS}")
+    if Path(ckpt).suffix.lower() == ".onnx":
+        pt_only = dict(img_size=img_size, task=task, dynamic_input=dynamic_input, device=device)
+        pt_only |= dict(sem_seg_probs=sem_seg_probs, parity=parity, parity_image=parity_image)
+        pt_only |= dict(output_dir=output_dir, name=name)  # the engine goes next to the .onnx
+        if given := [k for k, v in pt_only.items() if v not in (None, False)]:
+            raise ValueError(f"{given} apply to .pt checkpoints, not to {Path(ckpt).name}")
+        if formats != ("tensorrt",):
+            raise ValueError(
+                f"from an .onnx file export only builds a TensorRT engine: "
+                f"export({str(ckpt)!r}, 'tensorrt'), not {list(formats)}"
+            )
+        return {"tensorrt": _engine_from_onnx(Path(ckpt), half, max_batch_size)}
     ckpt = Path(ensure_pretrained(ckpt))
     state_dict, spec = _resolve(ckpt, task, img_size)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")

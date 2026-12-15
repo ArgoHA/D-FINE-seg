@@ -195,6 +195,51 @@ def test_tensorrt_parse_failure_raises(tmp_path, half):
         export_to_tensorrt(bad, half=half, max_batch_size=1)
 
 
+def _relu_onnx(path: Path, shape) -> Path:
+    """[N, 3, H, W] -> Relu, saved; a str in `shape` is a dynamic axis."""
+    from onnx import TensorProto, helper, save
+
+    io = [helper.make_tensor_value_info(n, TensorProto.FLOAT, shape) for n in ("x", "y")]
+    graph = helper.make_graph([helper.make_node("Relu", ["x"], ["y"])], "g", io[:1], io[1:])
+    save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 19)]), path)
+    return path
+
+
+@pytest.mark.parametrize(
+    "shape, kwargs, match",
+    [
+        ([1, 3, 32, 32], {"formats": ["onnx"]}, "only builds a TensorRT engine"),
+        ([1, 3, 32, 32], {"parity": True}, r"\['parity'\] apply to \.pt checkpoints"),
+        ([1, 3, 32, 32], {"img_size": 640}, r"\['img_size'\] apply to \.pt checkpoints"),
+        ([1, 3, 32, 32], {"output_dir": "out"}, r"\['output_dir'\] apply to \.pt checkpoints"),
+        ([1, 3, "h", "w"], {}, "dynamic input size"),
+        (["b", 3, 32, 32], {}, "dynamic batch axis"),
+        ([1, 3, 32, 32], {"max_batch_size": 4}, "static batch of 1"),
+    ],
+)
+def test_onnx_input_only_builds_a_matching_engine(tmp_path, shape, kwargs, match):
+    """An exported .onnx skips torch: anything that needs the checkpoint, or that the graph's
+    fixed shapes contradict, is refused before TensorRT is touched."""
+    pytest.importorskip("onnx")
+    from dfine_seg import export
+
+    kwargs = {"formats": "tensorrt", **kwargs}
+    with pytest.raises(ValueError, match=match):
+        export(_relu_onnx(tmp_path / "m.onnx", shape), **kwargs)
+
+
+@pytest.mark.gpu
+def test_engine_from_onnx(tmp_path):
+    pytest.importorskip("onnx")
+    pytest.importorskip("tensorrt")
+    from dfine_seg import export
+
+    onnx_path = _relu_onnx(tmp_path / "m.onnx", [1, 3, 32, 32])
+    paths = export(onnx_path, "tensorrt")
+    assert paths == {"tensorrt": tmp_path / "m.engine"}
+    assert paths["tensorrt"].stat().st_size > 0
+
+
 @pytest.mark.slow
 def test_export_needs_only_the_checkpoint(tmp_path):
     """No config and no run dir: the input size comes from the checkpoint's own meta. OpenVINO's

@@ -87,7 +87,7 @@ Pretrained weights auto-download from [Hugging Face](https://huggingface.co/Argo
 |:--|:--|:--|
 | `pip install dfine-seg` | torch, torchvision, opencv, hydra, wandb, albumentations, … | inference + training |
 | `pip install 'dfine-seg[export]'` | onnx, onnxruntime, openvino, nncf, coremltools | `dfine export` |
-| `pip install 'dfine-seg[trt]'` | TensorRT 11 *(Linux x86_64)* | TensorRT engines - build on the target GPU |
+| `pip install 'dfine-seg[trt]'` | TensorRT 11 *(Linux x86_64; a Jetson uses JetPack's)*, onnx | TensorRT engines - build on the target GPU, from a `.pt` or an exported `.onnx` |
 | `pip install 'dfine-seg[label]'` | transformers | SAM3 auto-labeling |
 | `pip install 'dfine-seg[all]'` | everything above | full setup |
 
@@ -360,6 +360,27 @@ dfine demo         # == make demo, then open http://127.0.0.1:7860
 A small web UI with no extra dependencies for running a model on an image (upload, drag-and-drop or paste), the live webcam, or a video file. Default model - COCO detection `s`. The **Model** panel allows you to pick another weights that were released (all supported tasks) or upload of your own `.pt` / `.onnx` / `.engine` / `.xml`. The confidence slider re-runs the current image as you drag. SAM3 is selectable as a second backend for text-promptable segmentation (needs `pip install 'dfine-seg[label]'`; prompts are comma-separated, each one becomes a class).
 
 It serves on `0.0.0.0:7860` (LAN-reachable) and prints a warning on startup: the Model panel loads any path the browser sends, so anyone who can reach the port can load files off this machine. `dfine demo --host 127.0.0.1` restores local-only. Browsers allow the webcam only on `localhost` or https, so from another machine open it through an SSH tunnel (`ssh -L 7860:localhost:7860 host`).
+
+### NVIDIA Jetson
+
+Tested on a Jetson Orin Nano 8 GB with JetPack 7.2 (TensorRT 11.4). pip has no TensorRT for Jetson, so install into a venv that sees JetPack's own:
+
+```bash
+python3 -m venv --system-site-packages .venv && source .venv/bin/activate
+pip install 'dfine-seg[trt]'
+```
+
+Copy `model.onnx` from the training machine (export writes it next to `model.pt`) and build the engine on the Jetson - an engine only runs on the GPU and TensorRT version that built it:
+
+```python
+from dfine_seg import export, load_model, read_image
+
+engine = export("model.onnx", "tensorrt")["tensorrt"]  # model.engine next to model.onnx
+model = load_model(engine, names={0: "ground", 1: "sky"})
+out = model(read_image("frame.png"))[0]
+```
+
+An engine stores no class names and no preprocessing settings: pass `names` and the values your training config used (e.g. `keep_ratio=True`) to `load_model`. `export("model.pt", "tensorrt")` also works on the Jetson with `dfine-seg[export]` installed. Without Python, e.g. in a ROS node, use the [C++ core](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md): `make cpp CUDA_ARCH=87`.
 
 ## Benchmarks
 

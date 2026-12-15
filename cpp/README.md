@@ -85,6 +85,8 @@ CUDA architecture is baked in at compile time and a build does **not** run on an
 make cpp CUDA_ARCH=87     # Jetson Orin;  89 = Ada,  86 = Ampere,  120 = RTX 50xx (default)
 ```
 
+On a Jetson (JetPack 7), install `cmake` (`sudo apt install cmake`) and put `nvcc` on the `PATH` first (`export PATH=/usr/local/cuda/bin:$PATH`); the build then links JetPack's TensorRT.
+
 Everything else is ordinary ABI matching: the engine itself is GPU- and TensorRT-version specific (build it on the target), and the `.so` must find the same TensorRT major version it was built against.
 
 ## TensorRT version

@@ -44,7 +44,8 @@ dependencies = [
     "matplotlib>=3.10.3",
     "numpy>=2.1.1",
     "omegaconf>=2.3.0",
-    "opencv-python-headless>=4.10.0.84",
+    # <5: on aarch64 (Jetson) 5.x resizes differently from x86 (biased +-1, costs accuracy).
+    "opencv-python-headless>=4.10.0.84,<5",
     "pandas>=2.2.3",
     "pillow>=12.3.0",
     "pyyaml>=6.0.2",
@@ -76,7 +77,12 @@ export = [
 # tensorrt-cu13 directly (CUDA 13, like torch), not the `tensorrt` meta package, so the CUDA
 # major is explicit. Exact on purpose: the overrides below are keyed to this version.
 # x86_64 only: the only tested platform (Jetson uses the TensorRT that comes with JetPack).
-trt = ["tensorrt-cu13==11.5.0.63; sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# onnx + onnxconverter-common: building an engine from an exported .onnx (fp16 conversion).
+trt = [
+    "tensorrt-cu13==11.5.0.63; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "onnx>=1.22.0",
+    "onnxconverter-common>=1.16.0",
+]
 # SAM3 pre-annotation (dfine_seg/etl/sam_labels.py).
 label = ["transformers>=5.15.0"]
 # The demo (dfine_seg/app/demo.py) is standard library only now. Kept empty so existing

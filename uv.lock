@@ -513,6 +513,8 @@ label = [
     { name = "transformers" },
 ]
 trt = [
+    { name = "onnx" },
+    { name = "onnxconverter-common" },
     { name = "tensorrt-cu13", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
 ]
 
@@ -546,11 +548,13 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.1.1" },
     { name = "omegaconf", specifier = ">=2.3.0" },
     { name = "onnx", marker = "extra == 'export'", specifier = ">=1.22.0" },
+    { name = "onnx", marker = "extra == 'trt'", specifier = ">=1.22.0" },
     { name = "onnxconverter-common", marker = "extra == 'export'", specifier = ">=1.16.0" },
+    { name = "onnxconverter-common", marker = "extra == 'trt'", specifier = ">=1.16.0" },
     { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.21.1" },
     { name = "onnxscript", marker = "extra == 'export'", specifier = ">=0.7.1" },
     { name = "onnxsim", marker = "sys_platform == 'linux' and extra == 'export'", specifier = ">=0.4.36" },
-    { name = "opencv-python-headless", specifier = ">=4.10.0.84" },
+    { name = "opencv-python-headless", specifier = ">=4.10.0.84,<5" },
     { name = "openvino", marker = "extra == 'export'", specifier = ">=2026.2.0,<2027" },
     { name = "pandas", specifier = ">=2.2.3" },
     { name = "pillow", specifier = ">=12.3.0" },
