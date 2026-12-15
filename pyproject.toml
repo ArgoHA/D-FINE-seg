@@ -109,7 +109,7 @@ dfine = "dfine_seg.app.cli:main"
 [project.urls]
 Homepage = "https://dfine-seg.argoai.space"
 Repository = "https://github.com/ArgoHA/D-FINE-seg"
-Documentation = "https://github.com/ArgoHA/D-FINE-seg#quick-start"
+Documentation = "https://github.com/ArgoHA/D-FINE-seg/blob/main/docs/api.md"
 Paper = "https://arxiv.org/abs/2602.23043"
 "Model weights" = "https://huggingface.co/ArgoSA/D-FINE-seg"
 Changelog = "https://github.com/ArgoHA/D-FINE-seg/blob/main/CHANGELOG.md"

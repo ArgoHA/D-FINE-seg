@@ -346,6 +346,9 @@ class TorchModel:
                     out["masks"] = out["masks"].float()
                 # clean up masks outside of the corresponding bbox
                 out["masks"] = cleanup_masks(out["masks"], out["boxes"])
+            elif has_masks:  # nothing kept: an empty [0, H, W], not a missing key
+                dtype = torch.uint8 if self.binarize_masks else torch.float32
+                out["masks"] = out["labels"].new_zeros((0, *original_sizes[b]), dtype=dtype)
 
             results.append(out)
 
@@ -472,7 +475,8 @@ class TorchModel:
             labels: torch.Tensor of shape (N,), dtype int64
             boxes: torch.Tensor of shape (N, 4), dtype float32, abs values
             scores: torch.Tensor of shape (N,), dtype float32
-            masks: torch.Tensor of shape (N, H, W), dtype float32. N = number of objects
+            masks (segment): torch.Tensor of shape (N, H, W), dtype uint8 0/1 (float32 probs
+                with binarize_masks=False). Present even when N = 0: shape (0, H, W)
             kpts (task=kpts): torch.Tensor of shape (N, K, 4), dtype float32: x, y (abs),
                 presence score, visible score (P(visible | present)). All K points are returned;
                 threshold presence yourself

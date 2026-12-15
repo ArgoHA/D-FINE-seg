@@ -12,10 +12,10 @@ HF_REPO_ID = "ArgoSA/D-FINE-seg"
 # the COCO-family subset of _FILENAME_RE - extend _COCO_RELEASES for a new COCO release and
 # _FILENAME_RE's alternatives for anything carrying its own meta (e.g. `dfine_sem_*_cityscapes`).
 _SIZE = r"(n|s|m|l|x)"
-_COCO_RELEASES = (rf"seg_{_SIZE}_coco", rf"{_SIZE}_(coco|obj2coco)")
+_COCO_RELEASES = (rf"seg_{_SIZE}_coco", rf"{_SIZE}_coco", r"(s|m|l|x)_obj2coco")  # no n obj2coco
 _CITYSCAPES_RELEASES = (rf"sem_{_SIZE}_cityscapes",)
 # COCO person keypoints: carries its own meta (one class, point names), so not COCO-family
-_KPTS_RELEASES = (rf"kpts_{_SIZE}_coco",)
+_KPTS_RELEASES = (r"kpts_s_coco",)
 _FILENAME_RE = re.compile(
     rf"^dfine_(?:{'|'.join(_COCO_RELEASES + _CITYSCAPES_RELEASES + _KPTS_RELEASES)})\.pt$"
 )

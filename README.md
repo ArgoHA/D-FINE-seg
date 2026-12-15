@@ -78,7 +78,7 @@ pip install dfine-seg           # inference + training
 pip install 'dfine-seg[all]'    # + every export backend, SAM3
 ```
 
-Pretrained weights auto-download from [Hugging Face](https://huggingface.co/ArgoSA/D-FINE-seg) on first use: detection on COCO (`dfine_{n,s,m,l,x}_coco.pt`, and `dfine_{n,s,m,l,x}_obj2coco.pt` - Objects365 pretraining, then COCO), COCO instance segmentation (`dfine_seg_{n,s,m,l,x}_coco.pt`), Cityscapes semantic segmentation (`dfine_sem_{n,s,m,l,x}_cityscapes.pt`), COCO person keypoints (`dfine_kpts_s_coco.pt`).
+Pretrained weights auto-download from [Hugging Face](https://huggingface.co/ArgoSA/D-FINE-seg) on first use: detection on COCO (`dfine_{n,s,m,l,x}_coco.pt`, and `dfine_{s,m,l,x}_obj2coco.pt` - Objects365 pretraining, then COCO), COCO instance segmentation (`dfine_seg_{n,s,m,l,x}_coco.pt`), Cityscapes semantic segmentation (`dfine_sem_{n,s,m,l,x}_cityscapes.pt`), COCO person keypoints (`dfine_kpts_s_coco.pt`).
 
 <details>
 <summary>Extras, if you need them (backends are large and platform-specific)</summary>
@@ -110,6 +110,8 @@ print(out["boxes"], out["scores"], [model.names[int(i)] for i in out["labels"]])
 
 drawn = Visualizer(model)(img, out)                  # annotated BGR copy - boxes, masks or a sem_seg overlay
 ```
+
+Full API: [docs/api.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/docs/api.md).
 
 `load_model` returns the same wrapper you would construct by hand ([dfine_seg/infer/](https://github.com/ArgoHA/D-FINE-seg/blob/main/dfine_seg/infer/)) - it resolves the weights and picks the backend. Extra keyword arguments pass straight through (`load_model("s", conf_thresh=0.3)`), `model(img, conf_thresh=0.5)` overrides that threshold for a single call (one float or a per-class list), output tensors stay on the device the model ran on, and those wrapper files remain self-contained enough to copy into your own app. `Visualizer` reads the class count and names off the model it is given, then draws whatever that model returned - boxes, instance masks or a dense label map - so one call covers every task (BGR uint8 in, BGR uint8 out).
 
@@ -318,7 +320,7 @@ Six inference backends in `dfine_seg/infer/`:
 | **Torch** | `.pt` | CUDA, MPS, CPU |
 | **TensorRT** | `.engine` | CUDA |
 | **OpenVINO** | `.xml` | CPU, iGPU |
-| **ONNX Runtime** | `.onnx` | CUDA, CPU |
+| **ONNX Runtime** | `.onnx` | CPU; CUDA with `onnxruntime-gpu` and `device="cuda"` |
 | **CoreML** | `.mlpackage` | macOS (GPU), iOS |
 | **LiteRT** | `.tflite` | CPU, mobile / edge (Android), support paused |
 
@@ -370,17 +372,19 @@ python3 -m venv --system-site-packages .venv && source .venv/bin/activate
 pip install 'dfine-seg[trt]'
 ```
 
-Copy `model.onnx` from the training machine (export writes it next to `model.pt`) and build the engine on the Jetson - an engine only runs on the GPU and TensorRT version that built it:
+Copy `model.onnx` from the training machine (export writes it next to `model.pt`) and build the engine on the Jetson - an engine only runs on the GPU and TensorRT version that built it.
+If you want to export `.pt` -> `.engine` on the Jetson itself - also run `pip install onnxscript onnxsim`.
 
 ```python
 from dfine_seg import export, load_model, read_image
 
-engine = export("model.onnx", "tensorrt")["tensorrt"]  # model.engine next to model.onnx
-model = load_model(engine, names={0: "ground", 1: "sky"})
+engine = export("model.pt", "tensorrt")["tensorrt"]  # model.engine next to model.onnx
+
+model = load_model(engine, names={0: "ground", 1: "sky"}) # pass custom names dict for custom models
 out = model(read_image("frame.png"))[0]
 ```
 
-An engine stores no class names and no preprocessing settings: pass `names` and the values your training config used (e.g. `keep_ratio=True`) to `load_model`. `export("model.pt", "tensorrt")` also works on the Jetson with `dfine-seg[export]` installed. Without Python, e.g. in a ROS node, use the [C++ core](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md): `make cpp CUDA_ARCH=87`.
+An engine stores no class names and no preprocessing settings: pass `names` and the values your training config used (e.g. `keep_ratio=True`) to `load_model`. Without Python, e.g. in a ROS node, use the [C++ core](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md): `make cpp CUDA_ARCH=87`.
 
 ## Benchmarks
 

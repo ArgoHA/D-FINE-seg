@@ -4,6 +4,7 @@ No model is built here — dispatch and resolution are tested through the seams
 (`pretrained_path`, the backend table, `read_image`).
 """
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +20,8 @@ def weights(tmp_path):
     """Dummy files so ensure_pretrained short-circuits instead of hitting the network."""
     for size in SIZES:
         (tmp_path / f"dfine_{size}_coco.pt").touch()
-        (tmp_path / f"dfine_{size}_obj2coco.pt").touch()
+        if size != "n":  # no n obj2coco release
+            (tmp_path / f"dfine_{size}_obj2coco.pt").touch()
         (tmp_path / f"dfine_seg_{size}_coco.pt").touch()
         (tmp_path / f"dfine_sem_{size}_cityscapes.pt").touch()
     (tmp_path / "dfine_kpts_s_coco.pt").touch()
@@ -78,6 +80,17 @@ def test_kpts_filename(weights):
     assert pretrained_path("s", "kpts", weights_dir=weights).endswith("dfine_kpts_s_coco.pt")
     with pytest.raises(ValueError, match="only for dataset='coco'"):
         pretrained_path("s", "kpts", "cityscapes", weights)
+
+
+@pytest.mark.parametrize(
+    "args, released", [(("n", "detect", "obj2coco"), ["s", "m", "l", "x"]), (("m", "kpts"), ["s"])]
+)
+def test_unreleased_weights_raise(weights, args, released):
+    """Not a raw Hugging Face 404: the error names the sizes that were released."""
+    with pytest.raises(
+        ValueError, match=re.escape(f"was not released (released sizes: {released})")
+    ):
+        pretrained_path(*args, weights_dir=weights)
 
 
 def test_size_route_kpts_no_coco_names(weights, monkeypatch):
@@ -191,6 +204,8 @@ def test_task_not_forwarded_to_graph_backends(tmp_path, monkeypatch, suffix):
     seen = {}
 
     class Fake:
+        sem_seg, has_masks, has_kpts = False, True, False  # a segment graph
+
         def __init__(self, path, **kw):
             seen.update(kw)
 
@@ -203,6 +218,35 @@ def test_task_not_forwarded_to_graph_backends(tmp_path, monkeypatch, suffix):
 
     load_model(artifact, task="segment")
     assert "task" not in seen
+
+
+@pytest.mark.parametrize(
+    "flags, baked",
+    [
+        ((False, False, False), "detect"),
+        ((False, True, False), "segment"),
+        ((True, False, False), "sem_seg"),
+    ],
+)
+def test_graph_task_mismatch_raises(tmp_path, monkeypatch, flags, baked):
+    """A graph file keeps its exported task: a different task= fails instead of being ignored."""
+
+    class Fake:
+        sem_seg, has_masks, has_kpts = flags
+
+        def __init__(self, path, **kw):
+            pass
+
+    import dfine_seg.api.loader as loader
+
+    monkeypatch.setitem(loader._BACKENDS, ".engine", ("dfine_seg.api.loader", "Fake"))
+    monkeypatch.setattr(loader, "Fake", Fake, raising=False)
+    artifact = tmp_path / "model.engine"
+    artifact.touch()
+
+    load_model(artifact, task=baked)
+    with pytest.raises(ValueError, match=f"is a {baked} model"):
+        load_model(artifact, task="kpts")
 
 
 def _wrapper_for(suffix):

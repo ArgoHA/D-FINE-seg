@@ -140,7 +140,7 @@ def merge_tiles(results: List[Dict], windows, hw, thresh: float = 0.5, edge: flo
         kpts[..., :2] += offs[tile[idx]][:, None]
         out["kpts"] = kpts
     src = next((r["masks"] for r in results if "masks" in r), None)
-    if src is not None:  # tiles without detections carry no "masks" key
+    if src is not None:  # segment results
         masks = src.new_zeros((len(idx), H, W))
         for t, (x0, y0, x1, y1) in enumerate(windows):
             sel = torch.nonzero(tile[idx] == t, as_tuple=True)[0]

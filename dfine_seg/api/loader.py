@@ -13,7 +13,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from dfine_seg.api.coco_names import COCO_NAMES
-from dfine_seg.model.utils import _COCO_FILENAME_RE, ensure_pretrained, pretrained_from_hub
+from dfine_seg.model.utils import (
+    _COCO_FILENAME_RE,
+    _FILENAME_RE,
+    ensure_pretrained,
+    pretrained_from_hub,
+)
 
 SIZES = ("n", "s", "m", "l", "x")
 TASKS = ("detect", "segment", "sem_seg", "kpts")
@@ -29,6 +34,15 @@ _BACKENDS = {
 }
 
 _EXTRA_FOR = {".onnx": "export", ".xml": "export", ".mlpackage": "export", ".engine": "trt"}
+
+
+def _graph_task(wrapper) -> str:
+    """The task a graph wrapper's outputs give it."""
+    if getattr(wrapper, "sem_seg", False):
+        return "sem_seg"
+    if getattr(wrapper, "has_kpts", False):
+        return "kpts"
+    return "segment" if getattr(wrapper, "has_masks", False) else "detect"
 
 
 def pretrained_path(
@@ -78,6 +92,9 @@ def pretrained_path(
                 'use task="sem_seg" for the Cityscapes weights'
             )
         filename = f"dfine_{size}_{dataset or 'coco'}.pt"
+    if not _FILENAME_RE.match(filename):
+        released = [s for s in SIZES if _FILENAME_RE.match(filename.replace(f"_{size}_", f"_{s}_"))]
+        raise ValueError(f"{filename} was not released (released sizes: {released})")
     if weights_dir is not None:
         return ensure_pretrained(Path(weights_dir) / filename)
     local = Path("pretrained") / filename
@@ -118,7 +135,7 @@ def load_model(
                 f"{path} not found. Pass a model path, or one of {SIZES} for pretrained weights."
             )
         # Only .pt builds its architecture from `task`; graph artifacts have it baked in
-        # and their wrappers take no task= at all.
+        # and their wrappers take no task= at all (a different task= raises below).
         if task is not None and path.suffix.lower() == ".pt":
             kwargs.setdefault("task", task)
 
@@ -142,6 +159,10 @@ def load_model(
         raise ImportError(f"backend for {suffix} is not available: {e}.{hint}") from e
 
     wrapper = getattr(module, class_name)(str(path), **kwargs)
+    if task is not None and suffix != ".pt" and (baked := _graph_task(wrapper)) != task:
+        raise ValueError(
+            f"{path.name} is a {baked} model: task= only selects the head of a .pt checkpoint"
+        )
     # Wrapper-supplied names (checkpoint meta, or a sidecar config for meta-less files) beat
     # the bundled COCO default; an explicit names= beats everything.
     wrapper.names = names or getattr(wrapper, "names", None) or default_names
