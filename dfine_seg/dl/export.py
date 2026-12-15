@@ -528,6 +528,12 @@ def _fp16_with_fp32_io(model):
 
     fp32 = onnx.TensorProto.FLOAT
     fp32_out = {o.name for o in model.graph.output if o.type.tensor_type.elem_type == fp32}
+    # ConstantOfShape without `value` fills fp32 zeros (torch new_zeros on a dynamic batch: kpts),
+    # but the converter halves only explicit values. Spell the default out so it gets halved.
+    zero = numpy_helper.from_array(np.zeros(1, np.float32))
+    for node in model.graph.node:
+        if node.op_type == "ConstantOfShape" and not any(a.name == "value" for a in node.attribute):
+            node.attribute.append(onnx.helper.make_attribute("value", zero))
     # Resize in fp16 too (the converter blocks it by default): an fp32 Resize and its casts cost
     # 13% engine latency on seg and 11% on sem_seg (TRT 11.5, S, 640)
     block = [op for op in float16.DEFAULT_OP_BLOCK_LIST if op != "Resize"]

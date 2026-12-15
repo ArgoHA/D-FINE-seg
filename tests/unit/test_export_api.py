@@ -182,6 +182,38 @@ def test_fp16_conversion_keeps_fp32_outputs():
     np.testing.assert_allclose(scores[0], want[idx[0]], atol=1e-3)
 
 
+@pytest.mark.parametrize("fill", [None, 2.5])
+def test_fp16_conversion_constant_of_shape(fill):
+    """A ConstantOfShape with no `value` (fp32 zeros) stays in a dynamic-batch kpts graph; the
+    converter typed its output fp16 and the strict type check failed."""
+    pytest.importorskip("onnx")
+    ort = pytest.importorskip("onnxruntime")
+    pytest.importorskip("onnxconverter_common")
+    import numpy as np
+    from onnx import TensorProto, helper, numpy_helper
+
+    from dfine_seg.dl.export import _fp16_with_fp32_io
+
+    value = {} if fill is None else {"value": numpy_helper.from_array(np.array([fill], np.float32))}
+    # named nodes: the converter derives its Cast names from them
+    nodes = [
+        helper.make_node("Shape", ["x"], ["s"], name="shape"),
+        helper.make_node("ConstantOfShape", ["s"], ["c"], name="fill", **value),
+        helper.make_node("Add", ["x", "c"], ["y"], name="add"),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        "g",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, ["n", 4])],
+        [helper.make_tensor_value_info("y", TensorProto.FLOAT, ["n", 4])],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 19)], ir_version=10)
+    fp16 = _fp16_with_fp32_io(model)
+    x = np.arange(12, dtype=np.float32).reshape(3, 4)
+    sess = ort.InferenceSession(fp16.SerializeToString(), providers=["CPUExecutionProvider"])
+    np.testing.assert_allclose(sess.run(None, {"x": x})[0], x + (fill or 0.0))
+
+
 @pytest.mark.gpu
 @pytest.mark.parametrize("half", [False, True])
 def test_tensorrt_parse_failure_raises(tmp_path, half):

@@ -1,6 +1,6 @@
 # D-FINE-seg agent guide
 
-Read `README.md` for user-facing behavior and `CHANGELOG.md` for history. For changes potentially affecting
+Read `README.md` for user-facing behavior and `CHANGELOG.md` for history, `docs/api.md` for api usage. For changes potentially affecting
 training, export, accuracy or inference latency, follow the module guide in `scripts/regression_test.py`.
 
 ## Project invariants
