@@ -202,3 +202,9 @@ Python api now supports export functionality
 - Tiling does not beat training untiled at the largest input that fits in memory (S, TensorRT 11 FP16, RTX 5070 Ti 16 GB): VisDrone detection tiled 640 F1 0.629 / mAP50-95 0.262 at 7.8 ms vs untiled 1600x2848 0.676 / 0.281 at 8.6 ms; UAVid sem seg a tie (mIoU 0.699 vs 0.697) at 39.2 vs 26.0 ms. Use it when images are too large to train whole.
 - `train.cache_images` decodes each image once into an uncompressed `.npy` cache (3x faster epochs on 4K UAVid tiles).
 - TensorRT batches take the pinned-memory input path: 4 images 12.2 -> 4.9 ms. Wrappers also accept a batch as a list of images.
+
+## 2026-12-17 - ROS 2 node and C++ core API
+
+- **ROS 2 node** (`ros2/dfine_seg_ros`): V4L2 camera to TensorRT with no copies, all four tasks, several models per node; topics follow the Python result keys. Jetson Orin Nano Super, 1920x1200 camera, sem_seg S: exposure to published in 34.9 ms.
+- **C++ core API**, renamed `dfine_seg` (`libdfine_seg.so`, `dfine_seg.h`, `find_package(dfine_seg)`): camera formats (YUYV, NV12, host or device), uint8 resize by default like training, masks cropped to boxes, sem_seg probs, a header-only C++ wrapper. Code using the old C API needs the new names.
+- **`dfine_seg_cam`**: the same camera pipeline without ROS.

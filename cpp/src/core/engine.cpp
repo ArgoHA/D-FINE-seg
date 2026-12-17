@@ -11,6 +11,13 @@ void TrtLogger::log(Severity s, const char* m) noexcept {
   if (s <= Severity::kWARNING) LOG("[TRT] %s", m);
 }
 
+// TensorRT keeps the first logger it gets for the whole process (and warns about later ones),
+// so one per engine would dangle once the first engine is closed: one, never destroyed.
+static TrtLogger& trt_logger() {
+  static TrtLogger* logger = new TrtLogger();
+  return *logger;
+}
+
 static size_t dtype_size(nvinfer1::DataType t) {
   switch (t) {
     case nvinfer1::DataType::kINT64: return 8;
@@ -24,7 +31,7 @@ TrtEngine::TrtEngine(const std::string& path) {
   std::ifstream f(path, std::ios::binary);
   if (!f) throw std::runtime_error("cannot open engine " + path);
   std::vector<char> blob((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-  runtime_.reset(nvinfer1::createInferRuntime(logger_));
+  runtime_.reset(nvinfer1::createInferRuntime(trt_logger()));
   engine_.reset(runtime_->deserializeCudaEngine(blob.data(), blob.size()));
   if (!engine_) throw std::runtime_error("deserialize failed: " + path);
   for (int i = 0; i < engine_->getNbIOTensors(); ++i) {
@@ -43,9 +50,12 @@ TrtEngine::TrtEngine(const std::string& path) {
     if (s == "labels") { k = d.d[1]; labels_i64 = engine_->getTensorDataType(n) == nvinfer1::DataType::kINT64; }
     if (s == "masks" && d.nbDims == 4) { has_masks = true; mask_h = d.d[2]; mask_w = d.d[3]; }
     if (s == "kpts" && d.nbDims == 4 && d.d[3] == 4) n_kpts = d.d[2];
-    // sem_seg: fused-argmax label map. An export.sem_seg_probs output is bound but unused.
+    // sem_seg: fused-argmax label map, plus the softmax when exported with sem_seg_probs.
     if (s == "sem_seg" && d.nbDims == 3 && engine_->getTensorDataType(n) == nvinfer1::DataType::kINT32) {
       sem_seg = true; sem_h = d.d[1]; sem_w = d.d[2];
+    }
+    if (s == "sem_seg_probs" && d.nbDims == 4 && engine_->getTensorDataType(n) == nvinfer1::DataType::kFLOAT) {
+      probs_c = d.d[1]; probs_h = d.d[2]; probs_w = d.d[3];
     }
   }
   if (!sem_seg && k == 0) throw std::runtime_error("unexpected engine IO: no labels output");
@@ -80,6 +90,7 @@ TrtContext::TrtContext(TrtEngine& eng, cudaStream_t s) {
     else if (name == "masks") masks = (float*)p;
     else if (name == "sem_seg") sem = (int32_t*)p;
     else if (name == "kpts") kpts = (float*)p;
+    else if (name == "sem_seg_probs" && eng.probs_c) probs = (float*)p;
   }
   if (!input || (eng.sem_seg ? !sem
                              : (!labels || !boxes || !scores || (eng.has_masks && !masks) ||
@@ -108,6 +119,10 @@ TrtContext::TrtContext(TrtEngine& eng, cudaStream_t s) {
 TrtContext::~TrtContext() {
   if (graph_) cudaGraphExecDestroy(graph_);
   for (void* p : bufs_) cudaFree(p);
+}
+
+void TrtContext::enqueue(cudaStream_t s) {
+  if (!ctx_->enqueueV3(s)) throw std::runtime_error("enqueueV3 failed");
 }
 
 void TrtContext::run(cudaStream_t s) {

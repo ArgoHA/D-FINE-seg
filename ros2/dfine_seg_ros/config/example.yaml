@@ -1,0 +1,49 @@
+# One or more D-FINE-seg engines on one camera. Each model's task follows its engine
+# (detect / segment / kpts / sem_seg); topics are named after the Python API's result keys:
+#   ~/<ns>sem_seg               sensor_msgs/Image mono8, class ids on the engine's grid
+#   ~/<ns>sem_seg_probs         sensor_msgs/Image 32FC<C>, [h, w, C] softmax (engines exported with probs)
+#   ~/<ns>sem_seg/camera_info   the calibration on the sem_seg grid
+#   ~/<ns>detections            dfine_seg_msgs/Detections: boxes, labels, scores, kpts, masks (camera pixels)
+#   ~/camera_info               the calibration at the camera's resolution (camera_info_file)
+#   ~/image/compressed, ~/overlay/compressed   JPEG previews, only while subscribed
+# ROS 2 cannot read an empty list ([]) from YAML: leave a list out to get its default.
+dfine_seg:
+  ros__parameters:
+    models: [seg]          # run in this order on each frame; each hands off as soon as it is done
+    seg:
+      engine: /path/to/model.engine
+      ns: ""               # topic prefix: two models of the same kind need different ones
+      every_n: 1           # run on every n-th frame
+      resize: u8           # u8: round after the resize, like training and the Python __call__;
+                           # float: bit-exact with TRTModel.gpu_run
+      conf: 0.5            # detect / segment / kpts
+      nms_iou: 0.7
+      # classes: [0, 2]    # keep only these class ids (default: all); sem_seg: others -> 255
+      mask_threshold: 0.5  # segment
+      mask_budget_mb: 16.0 # segment: masks per frame (cropped to their boxes) beyond this are dropped; 0 = no masks
+      publish_probs: true  # sem_seg engines exported with probs
+      # palette: [255, 0, 0, 0, 255, 0]  # overlay RGB, 3 values per class (default: evenly spaced hues)
+    # det:                 # a second model, e.g. every third frame
+    #   engine: /path/to/detector.engine
+    #   every_n: 3
+    device: /dev/video0
+    width: 1920            # camera mode (YUYV); the network size comes from each engine
+    height: 1200
+    fps: 30
+    buffers: 4             # V4L2 USERPTR buffers (one CUDA graph each, per model)
+    file: ""               # raw YUYV frame (width * height * 2 bytes) to replay instead of the camera
+    period_ms: 33.333      # file mode: frame period (0 = as fast as possible)
+    frame_id: camera_optical_frame
+    time_offset_ms: 0.0    # added to every stamp (stamps = start of exposure)
+    camera_info_file: ""   # camera_calibration_parsers YAML; "" = no camera_info topics
+    reliable: false        # false: SensorDataQoS (best effort, depth 5)
+    debug_rate_hz: 5.0     # previews, only while subscribed
+    debug_width: 0         # preview size; 0 = the first model's input size
+    debug_height: 0
+    jpeg_quality: 85
+    overlay_alpha: 0.5
+    cuda_sync: spin        # spin: lowest latency, one core busy while the engine runs; block: sleeps
+    stats_every: 900       # log a timing summary every N frames (0 = never)
+    bench_frames: 0        # > 0: log one summary after warmup + N frames, then exit (launch: respawn:=false)
+    warmup: 10
+    dump_dir: ""           # file mode: write the first frame's tensors here (parity checks)

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-#include "common.h"
+#include "util.h"
 #include <ffnvcodec/dynlink_loader.h>
 
 static cudaVideoCodec av_to_cuvid(AVCodecID id) {

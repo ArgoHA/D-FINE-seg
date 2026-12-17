@@ -4,7 +4,7 @@
 #include <cstring>
 #include <stdexcept>
 
-#include "common.h"
+#include "util.h"
 #include <ffnvcodec/dynlink_loader.h>
 
 #define NVE(x)                                                                                  \

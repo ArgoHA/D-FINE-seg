@@ -51,16 +51,17 @@ build:
 	rm -rf dist
 	uv build
 
-# Core library (libdfine.so + dfine.h) only - what you cross-build for a robot/drone target.
-# Set the deployment GPU arch: make cpp CUDA_ARCH=87 (Jetson Orin), 89 (Ada), 86 (Ampere).
+# Core library (libdfine_seg.so + dfine_seg.h), the camera app and the examples - no ffmpeg needed.
+# Builds for the GPU of this machine; for another one: make cpp CUDA_ARCH=87 (Jetson Orin),
+# 89 (Ada), 86 (Ampere), 120 (RTX 50xx).
 CUDA_ARCH ?=
 cpp:
-	cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release -DDFINE_BUILD_VIDEO=OFF \
+	cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release -DDFINE_SEG_BUILD_VIDEO=OFF \
 	  $(if $(CUDA_ARCH),-DCMAKE_CUDA_ARCHITECTURES=$(CUDA_ARCH),)
 	cmake --build cpp/build -j
 
 cpp_e2e:
-	cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release -DDFINE_BUILD_VIDEO=ON \
+	cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release -DDFINE_SEG_BUILD_VIDEO=ON \
 	  $(if $(CUDA_ARCH),-DCMAKE_CUDA_ARCHITECTURES=$(CUDA_ARCH),)
 	cmake --build cpp/build -j
-	cpp/build/dfine_e2e $(ARGS)
+	cpp/build/dfine_seg_e2e $(ARGS)

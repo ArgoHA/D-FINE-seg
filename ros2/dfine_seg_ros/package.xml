@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>dfine_seg_ros</name>
+  <version>0.9.2</version>
+  <description>
+    D-FINE-seg on a V4L2 camera, zero-copy: detection, instance segmentation, semantic
+    segmentation and keypoints with TensorRT (libdfine_seg), one or more models per node, published
+    as ROS 2 messages named after the Python API's results.
+  </description>
+  <maintainer email="argo.cve@gmail.com">Argo Saakyan</maintainer>
+  <license>Apache-2.0</license>
+  <url type="repository">https://github.com/ArgoHA/D-FINE-seg</url>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>dfine_seg</depend>
+  <depend>dfine_seg_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>yaml-cpp</depend>
+  <depend>libjpeg</depend>
+  <!-- CUDA and TensorRT: JetPack or the NVIDIA packages, not rosdep -->
+
+  <exec_depend>launch_ros</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

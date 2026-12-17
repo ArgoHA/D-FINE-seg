@@ -64,7 +64,8 @@ One frame, three of the four tasks, one config flag:
 - **Pretrained weights for every task** - detection on COCO (plain and Objects365-pretrained), COCO instance segmentation, Cityscapes semantic segmentation, COCO person keypoints
 - **Multi-channel inputs** - train on RGB + thermal / depth / NIR stacks (4-channel `.npy`), not just RGB
 - **Modern training stack** - Muon optimizer, DDP, EMA, mosaic + affine augs, knowledge distillation, OneCycle, early stopping, rare-class sampling (LVIS repeat-factor), WandB, auto-batch size, tiled training & inference, and dataset caching.
-- **C++ core** - `libdfine.so` for all four tasks: TensorRT plus fused CUDA pre/postprocessing, no dependencies beyond CUDA and TensorRT, built to embed on robots and Jetson boards - a 1080p frame in under 1.4 ms with S ([numbers](#c-core))
+- **C++ core** - `libdfine_seg.so` for all four tasks: TensorRT plus fused CUDA pre/postprocessing, no dependencies beyond CUDA and TensorRT, built to embed on robots and Jetson boards - a 1080p frame in under 1.4 ms with S ([numbers](#c-core))
+- **ROS 2 node** - V4L2 camera to TensorRT with no copies, any mix of the four tasks in one node, messages named after the Python results ([ros2/dfine_seg_ros](https://github.com/ArgoHA/D-FINE-seg/blob/main/ros2/dfine_seg_ros/README.md))
 - **Beyond the model** - ByteTrack tracking, SAM3 auto-labeling, browser demo, INT8 quantization (OpenVINO / CoreML)
 
 How it works - backbone, encoder and every task's decoder: [docs/arch.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/docs/arch.md).
@@ -330,7 +331,8 @@ Also provided:
 
 - `Bytetrack` - simple implementation of object tracker
 - `SAM3` - text-promptable zero-shot segmentation for auto-labeling (multi-class: repeat `--prompt` or pass `"car, person"`; `--classes FILE` maps each class to several synonym prompts; `--task sem_seg` writes dense class-id masks for semantic segmentation)
-- C++ core (`libdfine.so`) for TensorRT engines, plus an NVDEC -> NVENC video app: [cpp/README.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md)
+- C++ core (`libdfine_seg.so`) for TensorRT engines, a V4L2 camera app and an NVDEC -> NVENC video app: [cpp/README.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md)
+- ROS 2 node on the C++ core: [ros2/dfine_seg_ros](https://github.com/ArgoHA/D-FINE-seg/blob/main/ros2/dfine_seg_ros/README.md)
 
 ### Tiled training and inference
 
@@ -384,7 +386,7 @@ model = load_model(engine, names={0: "ground", 1: "sky"}) # pass custom names di
 out = model(read_image("frame.png"))[0]
 ```
 
-An engine stores no class names and no preprocessing settings: pass `names` and the values your training config used (e.g. `keep_ratio=True`) to `load_model`. Without Python, e.g. in a ROS node, use the [C++ core](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md): `make cpp CUDA_ARCH=87`.
+An engine stores no class names and no preprocessing settings: pass `names` and the values your training config used (e.g. `keep_ratio=True`) to `load_model`. Without Python, use the [C++ core](https://github.com/ArgoHA/D-FINE-seg/blob/main/cpp/README.md) (`make cpp`), or the [ROS 2 node](https://github.com/ArgoHA/D-FINE-seg/blob/main/ros2/dfine_seg_ros/README.md) built on it.
 
 ## Benchmarks
 
