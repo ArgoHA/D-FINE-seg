@@ -76,7 +76,7 @@ A **slot** is one execution context - its own TRT context, CUDA graph and buffer
 | `dfine_seg_resize_rgb` | the image as uint8 RGB at any size, resized as the model saw it - previews, overlays |
 
 **Nothing is copied to the host for you, and nothing is upsampled for you.** Masks come back on the engine's own grid and every transfer above is opt-in, because a full-res upsample the caller did not want is waste (300 instances at 1080p is 1.2 GB; the engine grid is 15 MB). Same reasoning as the Python wrappers, which never force `.cpu()` either.
-Boxes and keypoints come out in the pixel space of the image you passed. Engines must be exported with `train.keep_ratio: False` - the preprocess kernel squishes and has no letterbox path, the same restriction as `TRTModel.gpu_run`.
+Boxes and keypoints come out in the pixel space of the image you passed. `train.keep_ratio: True` is not supported yet: the preprocess kernel stretches the image to the engine's input size and has no letterbox path, like `TRTModel.gpu_run`. Use models trained with `keep_ratio: False` (the default).
 
 **Tiled inference** runs overlapping tiles across slots and merges predictions in frame coordinates (RGB8 / BGR8 inputs). Try `dfine_seg_example model.engine frame.ppm 0.5 640` for 640x640 tiles with 20% overlap. See [examples/detect.cpp](examples/detect.cpp) for all four tasks and [dfine_seg.h](include/dfine_seg.h) for the `dfine_seg_infer_tiled` buffer requirements.
 

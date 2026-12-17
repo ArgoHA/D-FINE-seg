@@ -15,8 +15,8 @@
 // memory you own, e.g. the data of a message registered with dfine_seg_host_register(), so a
 // zero-copy consumer never copies at all.
 //
-// Engines must be exported with keep_ratio=False (the preprocess kernel squishes, it has no
-// letterbox path), which is also what dfine export produces by default.
+// keep_ratio=True is not supported yet: the preprocess kernel stretches the image to the engine
+// input, with no letterbox. Use models trained with keep_ratio=False (the default).
 #ifndef DFINE_SEG_H
 #define DFINE_SEG_H
 

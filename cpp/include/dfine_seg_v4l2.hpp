@@ -12,7 +12,8 @@ namespace dfine_seg {
 
 struct CameraFrame {
   int index = -1;         // which of the caller's buffers holds it
-  int64_t stamp_ns = 0;   // V4L2 buffer timestamp (CLOCK_MONOTONIC; start of exposure on uvcvideo)
+  int64_t stamp_ns = 0;   // CLOCK_MONOTONIC: the driver's timestamp (start of exposure on uvcvideo,
+                          // see ts_flags()), or the dequeue time if the driver's clock isn't monotonic
   uint32_t sequence = 0;  // driver frame counter
   int drained = 0;        // older ready frames given back unused to return this newest one
   int bad = 0;            // frames flagged as errors or short, skipped since the previous one

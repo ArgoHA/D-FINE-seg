@@ -16,6 +16,7 @@
 //   keypoints, drawn on the CPU) at debug_rate_hz, while subscribed.
 #include <dfine_seg.hpp>
 #include <dfine_seg_v4l2.hpp>
+#include <linux/videodev2.h>
 #include <time.h>
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
@@ -405,12 +406,17 @@ void SegNode::setup_model(const std::string& name, const std::vector<int64_t>& d
   CK(cudaEventCreateWithFlags(&m.ev_done, ev_flags));
   const DfineSegInfo& in = m.info;
 
-  // overlay colours: the palette parameter when it has 3 values per class, else hues
-  m.ncls = m.sem() ? (in.probs_c ? in.probs_c : palette.size() >= 3 ? int(palette.size() / 3) : 20) : 80;
-  if (palette.size() == size_t(m.ncls) * 3) {
+  // overlay colours: the palette parameter (3 values per class), else hues. Only sem_seg engines
+  // with probs give their class count: otherwise the palette's size does, else 20 / 80 (COCO).
+  const int given = palette.size() % 3 == 0 ? int(palette.size() / 3) : 0;
+  m.ncls = (m.sem() && in.probs_c) ? in.probs_c : given ? given : m.sem() ? 20 : 80;
+  if (given == m.ncls) {
     for (auto v : palette) m.palette.push_back(uint8_t(std::clamp<int64_t>(v, 0, 255)));
   } else {
-    if (!palette.empty() && m.sem())
+    if (!given && !palette.empty())
+      RCLCPP_WARN(get_logger(), "%s: palette has %zu values, not 3 per class: using hues", name.c_str(),
+                  palette.size());
+    else if (given)
       RCLCPP_WARN(get_logger(), "%s: palette has %zu values, need %d (3 per class): using hues",
                   name.c_str(), palette.size(), m.ncls * 3);
     m.palette = hue_palette(m.ncls);
@@ -532,7 +538,7 @@ void SegNode::run() {
   const int64_t period_ns = int64_t(period_ms_ * 1e6);
   int64_t next_tick = mono_ns(), last_open_try = INT64_MIN / 2, last_frame = mono_ns();
   uint32_t last_seq = 0;
-  bool have_seq = false, dumped = false;
+  bool have_seq = false, dumped = false, check_stamps = false;
   int seen = 0;
   uint64_t frame_no = 0;
   Window win;
@@ -552,6 +558,7 @@ void SegNode::run() {
         try {
           cam_.open(device_, cam_w_, cam_h_, fps_, bufs);
           have_seq = false;
+          check_stamps = true;
           last_frame = mono_ns();
           RCLCPP_INFO(get_logger(), "camera: %s, %dx%d YUYV at %d/%d fps, %u USERPTR buffers (GPU-mapped)",
                       cam_.card().c_str(), cam_w_, cam_h_, cam_.fps_num(), cam_.fps_den(), cam_.buffer_count());
@@ -574,6 +581,16 @@ void SegNode::run() {
         continue;
       }
       last_frame = mono_ns();
+      if (check_stamps) {  // stamps are meant to be the start of exposure
+        check_stamps = false;
+        const uint32_t fl = cam_.ts_flags();
+        if ((fl & V4L2_BUF_FLAG_TIMESTAMP_MASK) != V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC)
+          RCLCPP_WARN(get_logger(), "camera timestamps are not CLOCK_MONOTONIC: stamping frames when they "
+                                    "are dequeued (time_offset_ms can correct for the delay)");
+        else if ((fl & V4L2_BUF_FLAG_TSTAMP_SRC_MASK) != V4L2_BUF_FLAG_TSTAMP_SRC_SOE)
+          RCLCPP_WARN(get_logger(), "camera timestamps are the end of the frame, not the start of exposure "
+                                    "(time_offset_ms can correct for the difference)");
+      }
     } else {
       if (period_ns > 0) {
         next_tick += period_ns;

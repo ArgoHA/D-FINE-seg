@@ -4,6 +4,7 @@
 #include <linux/videodev2.h>
 #include <poll.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -130,6 +131,11 @@ bool V4l2Camera::grab(CameraFrame& f, int timeout_ms) {
     }
     f.index = int(b.index);
     f.stamp_ns = int64_t(b.timestamp.tv_sec) * 1000000000LL + int64_t(b.timestamp.tv_usec) * 1000;
+    if ((b.flags & V4L2_BUF_FLAG_TIMESTAMP_MASK) != V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC) {
+      timespec ts;  // the driver's clock is unknown: use the time the frame was dequeued
+      clock_gettime(CLOCK_MONOTONIC, &ts);
+      f.stamp_ns = int64_t(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+    }
     f.sequence = b.sequence;
     have = true;
   }

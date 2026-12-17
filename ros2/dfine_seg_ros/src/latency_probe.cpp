@@ -56,26 +56,38 @@ class LatencyProbe : public rclcpp::Node {
     RCLCPP_INFO(get_logger(), "listening on %s (%s)", topic.c_str(), type.c_str());
   }
 
+  // On exit: the messages since the last report (a topic can send fewer than count, e.g. every_n).
+  void flush() {
+    if (!lat_.empty()) report();
+  }
+
  private:
   template <class Msg>
   void on_msg(const Msg& m) {
     const int64_t now = realtime_ns();
     const int64_t stamp = int64_t(m.header.stamp.sec) * 1000000000LL + m.header.stamp.nanosec;
     if (lat_.empty()) t0_ = now;
+    t1_ = now;
+    last_ = describe(m);
     lat_.push_back(double(now - stamp) * 1e-6);
     if (int(lat_.size()) < count_) return;
-    const double secs = double(now - t0_) * 1e-9;
-    RCLCPP_INFO(get_logger(), "%zu msgs (last: %s), %.2f Hz: stamp -> callback median %.2f  p95 %.2f  max %.2f ms",
-                lat_.size(), describe(m).c_str(), secs > 0 ? (lat_.size() - 1) / secs : 0.0,
-                pct(lat_, 50), pct(lat_, 95), pct(lat_, 100));
-    lat_.clear();
+    report();
     if (windows_ > 0 && ++done_ >= windows_) rclcpp::shutdown();
+  }
+
+  void report() {
+    const double secs = double(t1_ - t0_) * 1e-9;
+    RCLCPP_INFO(get_logger(), "%zu msgs (last: %s), %.2f Hz: stamp -> callback median %.2f  p95 %.2f  max %.2f ms",
+                lat_.size(), last_.c_str(), secs > 0 ? (lat_.size() - 1) / secs : 0.0, pct(lat_, 50),
+                pct(lat_, 95), pct(lat_, 100));
+    lat_.clear();
   }
 
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr image_sub_;
   rclcpp::Subscription<dfine_seg_msgs::msg::Detections>::SharedPtr dets_sub_;
   std::vector<double> lat_;
-  int64_t t0_ = 0;
+  std::string last_;
+  int64_t t0_ = 0, t1_ = 0;
   int count_ = 300, windows_ = 0, done_ = 0;
 };
 
@@ -83,7 +95,9 @@ class LatencyProbe : public rclcpp::Node {
 
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<LatencyProbe>());
+  auto probe = std::make_shared<LatencyProbe>();
+  rclcpp::spin(probe);  // until count * windows messages, or SIGINT / SIGTERM
+  probe->flush();
   rclcpp::shutdown();
   return 0;
 }

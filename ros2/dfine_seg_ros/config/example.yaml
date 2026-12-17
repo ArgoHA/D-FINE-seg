@@ -6,6 +6,7 @@
 #   ~/<ns>detections            dfine_seg_msgs/Detections: boxes, labels, scores, kpts, masks (camera pixels)
 #   ~/camera_info               the calibration at the camera's resolution (camera_info_file)
 #   ~/image/compressed, ~/overlay/compressed   JPEG previews, only while subscribed
+# ROS 2 cannot read an empty list ([]) from YAML: leave a list out to get its default.
 dfine_seg:
   ros__parameters:
     models: [seg]          # run in this order on each frame; each hands off as soon as it is done
@@ -17,11 +18,11 @@ dfine_seg:
                            # float: bit-exact with TRTModel.gpu_run
       conf: 0.5            # detect / segment / kpts
       nms_iou: 0.7
-      classes: []          # keep only these class ids (empty: all)
+      # classes: [0, 2]    # keep only these class ids (default: all)
       mask_threshold: 0.5  # segment
       mask_budget_mb: 16.0 # segment: masks per frame (cropped to their boxes) beyond this are dropped; 0 = no masks
       publish_probs: true  # sem_seg engines exported with probs
-      palette: []          # overlay RGB per class (3 values each); empty: evenly spaced hues
+      # palette: [255, 0, 0, 0, 255, 0]  # overlay RGB, 3 values per class (default: evenly spaced hues)
     # det:                 # a second model, e.g. every third frame
     #   engine: /path/to/detector.engine
     #   every_n: 3

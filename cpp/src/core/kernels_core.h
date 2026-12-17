@@ -26,7 +26,7 @@ struct SrcImage {
 // like F.interpolate(align_corners=False). round: round to uint8 after the resize
 // (DFINE_SEG_RESIZE_U8). Writes either or both of: dst, float CHW RGB/255 (the engine input), and
 // rgb, uint8 HWC with rgb_pitch bytes per row (the rounded values; with round = false, truncated).
-// Squish resize, no letterbox (keep_ratio=False engines only).
+// Stretch resize, no letterbox (models trained with keep_ratio=False).
 void preprocess(const SrcImage& src, int out_h, int out_w, bool round, float* dst, uint8_t* rgb,
                 int rgb_pitch, cudaStream_t s);
 

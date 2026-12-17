@@ -20,7 +20,9 @@ cd ~/ros2_ws/src && git clone https://github.com/ArgoHA/D-FINE-seg
 cd ~/ros2_ws && colcon build --packages-up-to dfine_seg_ros --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
 
-TensorRT comes from the repo's `.venv` if there is one, else from the system ([details](../../cpp/README.md#tensorrt-version)). Export each engine on the target with `dfine export` and `train.keep_ratio: False`: engines are tied to the GPU and the TensorRT version.
+TensorRT comes from the repo's `.venv` if there is one, else from the system ([details](../../cpp/README.md#tensorrt-version)). Export each engine on the target with `dfine export`: engines are tied to the GPU and the TensorRT version.
+
+The C++ core does not support `train.keep_ratio: True` yet: it stretches each frame to the engine's input size, with no letterbox. Use models trained with `keep_ratio: False` (the default).
 
 ## Run
 
@@ -62,7 +64,7 @@ The task follows the engine. Topics are named after the Python API's result keys
 
 `Detections` holds `boxes`, `labels`, `scores`, `kpts` and `masks`, in camera pixels. Each mask is cropped to its box (`mask_rois[i]` gives its place in the image), a few percent of a full-size mask with the same pixels. Masks over `mask_budget_mb` per frame are dropped with a warning.
 
-Messages are stamped with the frame's start of exposure plus `time_offset_ms`, so all results of one frame share a stamp.
+Messages are stamped with the frame's start of exposure plus `time_offset_ms`, so all results of one frame share a stamp. That is the driver's timestamp: uvcvideo cameras report the start of exposure, and the node warns if a camera reports something else.
 
 ## Performance
 

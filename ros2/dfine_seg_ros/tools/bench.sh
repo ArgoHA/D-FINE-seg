@@ -28,6 +28,6 @@ sleep 1
 "$NODE" --ros-args --params-file "$PARAMS" -p bench_frames:=$FRAMES "$@" > "$OUT/node.txt" 2>&1 \
   || echo "node FAILED ($?): $OUT/node.txt"
 sleep 0.5
-kill $pid 2>/dev/null; wait $pid 2>/dev/null
+kill -INT $pid 2>/dev/null; wait $pid 2>/dev/null  # the probe reports what it got (every_n, drops)
 grep -E "bench:|median" "$OUT/node.txt" | strip
 grep -E "msgs" "$OUT/probe.txt" | strip | sed "s|^|  subscriber ($TOPIC): |"
