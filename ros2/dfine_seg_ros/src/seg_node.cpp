@@ -181,7 +181,6 @@ class SegNode : public rclcpp::Node {
     std_msgs::msg::Header header;
     int64_t t_exposure = 0, t_ready = 0;  // CLOCK_MONOTONIC
     bool record = false;                  // count it in the stats (not a warm-up frame)
-    bool frame_info = false;              // the frame's first results: ~/camera_info goes with them
   };
   struct PubWindow {  // the publisher thread's timings, guarded by m_
     Series ready_pub, exp_pub;
@@ -231,7 +230,7 @@ class SegNode : public rclcpp::Node {
   void loop();
   void run();
   void run_model(Model& m, const DfineSegImage& img, int out, const std_msgs::msg::Header& h,
-                 int64_t t_exposure, int64_t t_dq, bool record, bool first);
+                 int64_t t_exposure, int64_t t_dq, bool record);
   int free_out(const Model& m);
   void requeue(int index);
   void publisher();
@@ -264,6 +263,7 @@ class SegNode : public rclcpp::Node {
   sensor_msgs::msg::CameraInfo info_msg_;  // full camera resolution
   bool have_info_ = false;
   rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr info_pub_;
+  builtin_interfaces::msg::Time info_stamp_;  // last ~/camera_info sent (publisher thread)
   rclcpp::Publisher<sensor_msgs::msg::CompressedImage>::SharedPtr image_pub_, overlay_pub_;
 
   dfine_seg::V4l2Camera cam_;
@@ -621,7 +621,7 @@ void SegNode::run() {
       const size_t k = due[i];
       Model& m = *models_[k];
       const int o = free_out(m);
-      run_model(m, img, o, h, f.stamp_ns, t_dq, record, i == 0);
+      run_model(m, img, o, h, f.stamp_ns, t_dq, record);
       if (!live && !dump_dir_.empty() && !dumped) {
         const std::string dir = models_.size() > 1 ? dump_dir_ + "/" + m.name : dump_dir_;
         std::filesystem::create_directories(dir);
@@ -732,7 +732,7 @@ void SegNode::requeue(int index) {
 
 // One model on one frame, results into m.outs[o]; returns when they are in host memory.
 void SegNode::run_model(Model& m, const DfineSegImage& img, int o, const std_msgs::msg::Header& h,
-                        int64_t t_exposure, int64_t t_dq, bool record, bool first) {
+                        int64_t t_exposure, int64_t t_dq, bool record) {
   Out& out = m.outs[size_t(o)];
   const int64_t t_start = mono_ns();
   CK(cudaEventRecord(m.ev_start, stream_));
@@ -764,7 +764,6 @@ void SegNode::run_model(Model& m, const DfineSegImage& img, int o, const std_msg
   out.t_exposure = t_exposure;
   out.t_ready = t_ready;
   out.record = record;
-  out.frame_info = first;
   if (!record) return;
   float gpu_ms = 0;
   CK(cudaEventElapsedTime(&gpu_ms, m.ev_start, m.ev_done));
@@ -824,7 +823,10 @@ void SegNode::publisher() {
 }
 
 void SegNode::publish(Model& m, Out& out) {
-  if (out.frame_info && info_pub_ && info_pub_->get_subscription_count()) {
+  // ~/camera_info: once per frame, with the first of its results published (not always the
+  // first model's: a newer frame can replace a model's pending results)
+  if (info_pub_ && out.header.stamp != info_stamp_ && info_pub_->get_subscription_count()) {
+    info_stamp_ = out.header.stamp;
     info_msg_.header = out.header;
     info_pub_->publish(info_msg_);
   }
@@ -979,7 +981,8 @@ void SegNode::draw(std::vector<uint8_t>& rgb, const Model& m, const Out& out) co
       const int ly = std::min(int((y + 0.5) * sh / H), sh - 1);
       for (int x = 0; x < W; ++x) {
         const int lx = std::min(int((x + 0.5) * sw / W), sw - 1);
-        blend(x, y, colour(lab[size_t(ly) * sw + lx]), a);
+        const int l = lab[size_t(ly) * sw + lx];
+        if (l != 255) blend(x, y, colour(l), a);  // 255: a class left out by `classes`
       }
     }
     return;

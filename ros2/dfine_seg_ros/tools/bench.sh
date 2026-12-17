@@ -25,9 +25,14 @@ strip() { sed 's/^\[[^]]*\] \[[^]]*\] \[[^]]*\]: //'; }
 "$PROBE" --ros-args -p topic:=$TOPIC -p type:=$TYPE -p count:=$FRAMES > "$OUT/probe.txt" 2>&1 &
 pid=$!
 sleep 1
+ok=1
 "$NODE" --ros-args --params-file "$PARAMS" -p bench_frames:=$FRAMES "$@" > "$OUT/node.txt" 2>&1 \
-  || echo "node FAILED ($?): $OUT/node.txt"
+  || { echo "node FAILED ($?): $OUT/node.txt"; ok=0; }
 sleep 0.5
 kill -INT $pid 2>/dev/null; wait $pid 2>/dev/null  # the probe reports what it got (every_n, drops)
 grep -E "bench:|median" "$OUT/node.txt" | strip
 grep -E "msgs" "$OUT/probe.txt" | strip | sed "s|^|  subscriber ($TOPIC): |"
+# exit status 1 unless the node finished its run and the subscriber got messages
+[ $ok = 1 ] && ! grep -q "bench:" "$OUT/node.txt" && { echo "no summary from the node: $OUT/node.txt"; ok=0; }
+grep -q " msgs " "$OUT/probe.txt" || { echo "the subscriber got no messages: $OUT/probe.txt"; ok=0; }
+[ $ok = 1 ]

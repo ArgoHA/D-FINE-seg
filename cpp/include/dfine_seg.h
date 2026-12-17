@@ -116,7 +116,8 @@ const char* dfine_seg_last_error(void);
 // ---- tuning (applies to subsequent infer calls) -----------------------------------------
 void dfine_seg_set_conf(DfineSegModel* m, float conf);
 void dfine_seg_set_nms_iou(DfineSegModel* m, float iou);
-// Keep only these class ids (0-63). NULL/n=0 restores "all classes".
+// Keep only these class ids (0-63). NULL/n=0 restores "all classes". sem_seg engines: other
+// classes' pixels become 255 (dfine_seg_sem, dfine_seg_write_sem); the probs keep every class.
 DfineSegStatus dfine_seg_set_classes(DfineSegModel* m, const int* ids, int n);
 // DFINE_SEG_RESIZE_U8 (default) or DFINE_SEG_RESIZE_FLOAT, for later infer calls. A registered input's
 // graph is captured in one mode and replayed only while the model is in that mode.

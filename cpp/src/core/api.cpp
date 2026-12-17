@@ -361,6 +361,8 @@ DfineSegStatus dfine_seg_infer_async(DfineSegModel* m, DfineSegSlot* s, const Df
       postprocess(s->ctx->labels, e.labels_i64, s->ctx->boxes, s->ctx->scores, e.k, m->conf,
                   m->class_mask, m->nms_iou, (float)img->w / e.in_w, (float)img->h / e.in_h,
                   s->dets, stream, s->ctx->kpts, e.n_kpts, s->kpts);
+    else if (m->class_mask)  // the probs keep every class, as in Python
+      sem_keep(s->ctx->sem, e.sem_h * e.sem_w, m->class_mask, stream);
     s->img_w = img->w;
     s->img_h = img->h;
     CK(cudaEventRecord(s->done, stream));

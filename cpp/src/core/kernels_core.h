@@ -72,5 +72,7 @@ void paste_sem(const int32_t* sem, int sh, int sw, int th, int tw, int ox, int o
 // int32 label map [n] -> uint8 [n] (ids & 255). Coalesced, wide stores: cheap even when dst is
 // mapped host memory, where narrow or strided stores are slow (Jetson's I/O-coherent path).
 void sem_to_u8(const int32_t* sem, uint8_t* dst, int n, cudaStream_t s);
+// In place: labels not in class_mask (bit l keeps label l) -> 255, as Python's labels_to_use.
+void sem_keep(int32_t* sem, int n, uint64_t class_mask, cudaStream_t s);
 // [c, plane] (CHW) -> [plane, c] (HWC), one thread per output value (coalesced stores).
 void chw_to_hwc(const float* src, float* dst, int c, int plane, cudaStream_t s);

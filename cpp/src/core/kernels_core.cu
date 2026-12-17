@@ -254,6 +254,13 @@ __global__ void k_sem_u8_1(const int32_t* __restrict__ sem, uint8_t* __restrict_
   if (i < n) lab[i] = uint8_t(sem[i]);
 }
 
+__global__ void k_sem_keep(int32_t* __restrict__ sem, int n, uint64_t class_mask) {
+  const int i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= n) return;
+  const int l = sem[i];
+  if (!(l >= 0 && l < 64 && ((class_mask >> l) & 1))) sem[i] = 255;
+}
+
 // CHW -> HWC with one thread per output value: coalesced stores, gathered (cached) loads.
 // Measured on the Orin Nano (6 x 120 x 192 into mapped host memory): 15 us, against 140 us
 // for a thread per pixel writing its 6 values (strided stores).
@@ -347,6 +354,10 @@ void sem_to_u8(const int32_t* sem, uint8_t* dst, int n, cudaStream_t s) {
   } else {
     k_sem_u8_1<<<(n + 255) / 256, 256, 0, s>>>(sem, dst, n);
   }
+}
+
+void sem_keep(int32_t* sem, int n, uint64_t class_mask, cudaStream_t s) {
+  if (n > 0) k_sem_keep<<<(n + 255) / 256, 256, 0, s>>>(sem, n, class_mask);
 }
 
 void chw_to_hwc(const float* src, float* dst, int c, int plane, cudaStream_t s) {

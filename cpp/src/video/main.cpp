@@ -192,7 +192,6 @@ struct Shared {
   DfineSegInfo info{};  // the engine's (dfine_seg_info)
   uint8_t* palette = nullptr;  // device [n_classes][3] Y,U,V
   int n_classes = 0;
-  uint64_t class_mask;  // --labels; the core filters detections, sem_seg drawing filters here
   int thick;
   std::vector<fs::path> clips;
   std::atomic<size_t> next_clip{0};
@@ -259,7 +258,7 @@ static void annotate(Shared& sh, Worker& w, const Geo& g, const Nv12View& outv, 
   const DfineSegInfo& e = sh.info;
   if (e.task == DFINE_SEG_SEM_SEG) {
     if (draw)
-      draw_sem_seg(outv, w.slot->sem(), e.sem_h, e.sem_w, sh.palette, sh.n_classes, sh.class_mask, kSemAlpha, w.main);
+      draw_sem_seg(outv, w.slot->sem(), e.sem_h, e.sem_w, sh.palette, sh.n_classes, kSemAlpha, w.main);
     return;
   }
   const DfineSegDets* dets = w.slot->dets();
@@ -518,8 +517,6 @@ int main(int argc, char** argv) {
     }
     CK(cudaMalloc(&sh.palette, pal.size()));
     CK(cudaMemcpy(sh.palette, pal.data(), pal.size(), cudaMemcpyHostToDevice));
-    sh.class_mask = 0;  // 0 = every class; parse() rejected ids outside [0, 63]
-    for (int l : a.labels_to_use) sh.class_mask |= 1ULL << l;
     sh.thick = std::max(1, (a.max_dim > 0 ? a.max_dim : 1920) / 400);
 
     // Per-worker streams + slots (graphs captured here, before any other thread runs CUDA).

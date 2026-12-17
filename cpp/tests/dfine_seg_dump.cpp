@@ -5,10 +5,12 @@
 //   dfine_seg_dump ENGINE OUT_DIR MANIFEST [--conf 0.05] [--nms-iou F] [--mask-thresh 0.5]
 //              [--fmt rgb|bgr] [--device-input] [--no-masks] [--limit N]
 //              [--resize float|u8] [--dump-input] [--masks dense|crop] [--crop-cap BYTES]
+//              [--classes 0,2]
 //
 // MANIFEST is the text file parity.py writes: one "name w h file" line per frame, where `file`
 // (relative to the manifest's folder) holds h * w * 3 bytes of RGB, HWC. --fmt bgr swaps the
-// channels on the host and feeds the core BGR, to exercise its swap path.
+// channels on the host and feeds the core BGR, to exercise its swap path. --classes sets
+// dfine_seg_set_classes (Python's labels_to_use).
 //
 // Per frame `name`, in OUT_DIR:
 //   name.boxes.npy  f4 [N, 4]   xyxy, image pixels      (detect / segment / kpts)
@@ -55,6 +57,7 @@
 #define dfine_seg_last_error dfine_last_error
 #define dfine_seg_open dfine_open
 #define dfine_seg_sem dfine_sem
+#define dfine_seg_set_classes dfine_set_classes
 #define dfine_seg_set_conf dfine_set_conf
 #define dfine_seg_set_nms_iou dfine_set_nms_iou
 #define dfine_seg_slot_create dfine_slot_create
@@ -71,6 +74,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -92,6 +96,7 @@ struct Opts {
   bool crop = false;   // --masks crop
   size_t crop_cap = 0;  // 0: enough for every mask
   bool crop_edges = false;
+  std::vector<int> classes;  // empty: all
 };
 
 struct Frame {
@@ -195,6 +200,12 @@ void close_engine(Engine& e) {
   throw std::runtime_error(std::string(what) + ": " + dfine_seg_last_error());
 }
 
+void set_classes(Engine& e, const Opts& o) {
+  if (!o.classes.empty() &&
+      dfine_seg_set_classes(e.m, o.classes.data(), int(o.classes.size())) != DFINE_SEG_OK)
+    api_fail("dfine_seg_set_classes");
+}
+
 #ifdef DFINE_SEG_OLD_API
 // =============================== API adapter: main's API ===================================
 void open_engine(const std::string& path, const Opts& o, Engine& e) {
@@ -205,6 +216,7 @@ void open_engine(const std::string& path, const Opts& o, Engine& e) {
   fill_info(dfine_seg_info(e.m), e.info);
   dfine_seg_set_conf(e.m, o.conf);
   if (o.nms_iou >= 0) dfine_seg_set_nms_iou(e.m, o.nms_iou);
+  set_classes(e, o);
   e.s = dfine_seg_slot_create(e.m);
   if (!e.s) api_fail("dfine_seg_slot_create");
 }
@@ -262,6 +274,7 @@ void open_engine(const std::string& path, const Opts& o, Engine& e) {
   if (o.nms_iou >= 0) dfine_seg_set_nms_iou(e.m, o.nms_iou);
   if (dfine_seg_set_resize(e.m, o.resize_u8 ? DFINE_SEG_RESIZE_U8 : DFINE_SEG_RESIZE_FLOAT) != DFINE_SEG_OK)
     api_fail("dfine_seg_set_resize");
+  set_classes(e, o);
   e.s = dfine_seg_slot_create(e.m);
   if (!e.s) api_fail("dfine_seg_slot_create");
 }
@@ -526,7 +539,7 @@ int usage(const char* argv0) {
                "usage: %s ENGINE OUT_DIR MANIFEST [--conf 0.05] [--nms-iou F] "
                "[--mask-thresh 0.5] [--fmt rgb|bgr] [--device-input] [--no-masks] [--limit N] "
                "[--resize float|u8] [--dump-input] [--masks dense|crop] [--crop-cap BYTES] "
-               "[--crop-edges]\n",
+               "[--crop-edges] [--classes 0,2]\n",
                argv0);
   return 2;
 }
@@ -565,14 +578,20 @@ int main(int argc, char** argv) {
         o.crop = v == "crop";
       } else if (a == "--crop-cap") o.crop_cap = std::stoull(next());
       else if (a == "--crop-edges") o.crop_edges = true;
+      else if (a == "--classes") {
+        std::stringstream ss(next());
+        for (std::string id; std::getline(ss, id, ',');) o.classes.push_back(std::stoi(id));
+      }
       else return usage(argv[0]);
     } catch (const std::exception& e) {
       std::fprintf(stderr, "%s: %s\n", a.c_str(), e.what());
       return usage(argv[0]);
     }
   }
-  if (std::system(("mkdir -p '" + out_dir + "'").c_str()) != 0) {
-    std::fprintf(stderr, "cannot create %s\n", out_dir.c_str());
+  std::error_code ec;
+  std::filesystem::create_directories(out_dir, ec);
+  if (ec) {
+    std::fprintf(stderr, "cannot create %s: %s\n", out_dir.c_str(), ec.message().c_str());
     return 1;
   }
 
@@ -613,7 +632,9 @@ int main(int argc, char** argv) {
        << ", \"mask_thresh\": " << o.mask_thresh << ", \"fmt\": \"" << (o.bgr ? "bgr" : "rgb")
        << "\", \"device_input\": " << (o.device_input ? "true" : "false") << ", \"resize\": \""
        << (o.resize_u8 ? "u8" : "float") << "\", \"masks\": \""
-       << (!o.masks ? "none" : o.crop ? "crop" : "dense") << "\",\n  \"frames\": " << frames.size()
+       << (!o.masks ? "none" : o.crop ? "crop" : "dense") << "\", \"classes\": [";
+    for (size_t k = 0; k < o.classes.size(); ++k) js << (k ? ", " : "") << o.classes[k];
+    js << "],\n  \"frames\": " << frames.size()
        << ", \"dets\": " << n_dets << ", \"mask_nonbinary_px\": " << nonbinary;
     if (o.crop) js << ",\n  \"crop\": " << crop_json(e.crop, o.crop_cap);
     if (o.crop_edges) js << ",\n  \"crop_edges\": " << crop_json(e.edge, 0);

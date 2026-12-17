@@ -202,11 +202,10 @@ struct SemSampler {
   const int32_t* map;
   int ih, iw, fw, fh, nc;
   const uint8_t* pal;
-  uint64_t class_mask;
   float alpha;
   __device__ bool operator()(int x, int y, float& a, float& py, float& pu, float& pv) const {
     const int l = map[nearest_index(y, (float)ih / fh, ih) * iw + nearest_index(x, (float)iw / fw, iw)];
-    if (l == 255 || (class_mask && !(l >= 0 && l < 64 && ((class_mask >> l) & 1)))) return false;
+    if (l == 255) return false;  // ignore, or a class --labels left out
     a = alpha;
     if (l >= 0 && l < nc) { py = pal[l * 3]; pu = pal[l * 3 + 1]; pv = pal[l * 3 + 2]; }
     else { py = 16.f; pu = 128.f; pv = 128.f; }  // sem_seg_palette: ids past the table are black
@@ -250,7 +249,7 @@ void draw_masks(const Nv12View& f, const DfineSegDets* dets, const uint16_t* own
 }
 
 void draw_sem_seg(const Nv12View& f, const int32_t* map, int ih, int iw, const uint8_t* palette,
-                  int n_classes, uint64_t class_mask, float alpha, cudaStream_t s) {
+                  int n_classes, float alpha, cudaStream_t s) {
   dim3 blk(32, 8), grd((f.w / 2 + 31) / 32, (f.h / 2 + 7) / 8);
-  k_blend_blocks<<<grd, blk, 0, s>>>(f, SemSampler{map, ih, iw, f.w, f.h, n_classes, palette, class_mask, alpha});
+  k_blend_blocks<<<grd, blk, 0, s>>>(f, SemSampler{map, ih, iw, f.w, f.h, n_classes, palette, alpha});
 }

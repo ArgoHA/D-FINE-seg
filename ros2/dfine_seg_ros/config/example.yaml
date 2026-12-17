@@ -18,7 +18,7 @@ dfine_seg:
                            # float: bit-exact with TRTModel.gpu_run
       conf: 0.5            # detect / segment / kpts
       nms_iou: 0.7
-      # classes: [0, 2]    # keep only these class ids (default: all)
+      # classes: [0, 2]    # keep only these class ids (default: all); sem_seg: others -> 255
       mask_threshold: 0.5  # segment
       mask_budget_mb: 16.0 # segment: masks per frame (cropped to their boxes) beyond this are dropped; 0 = no masks
       publish_probs: true  # sem_seg engines exported with probs
@@ -44,6 +44,6 @@ dfine_seg:
     overlay_alpha: 0.5
     cuda_sync: spin        # spin: lowest latency, one core busy while the engine runs; block: sleeps
     stats_every: 900       # log a timing summary every N frames (0 = never)
-    bench_frames: 0        # > 0: log one summary after warmup + N frames, then exit
+    bench_frames: 0        # > 0: log one summary after warmup + N frames, then exit (launch: respawn:=false)
     warmup: 10
     dump_dir: ""           # file mode: write the first frame's tensors here (parity checks)

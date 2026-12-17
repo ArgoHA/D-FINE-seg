@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds a tree's core into <tree>/cpp/build-parity, then dfine_seg_dump against it.
 #   cpp/tests/build_dump.sh [TREE] [BUILD_DIR]    (defaults: this checkout, TREE/cpp/build-parity)
-# CUDA_ARCH (default 120) sets the GPU arch; nvcc is taken from PATH, else /usr/local/cuda*/bin.
+# CUDA_ARCH=87 (say) sets the GPU arch, else the tree's CMake picks it (this branch: the build
+# machine's GPU; main: 120). nvcc is taken from PATH, else /usr/local/cuda*/bin.
 # A tree without dfine_seg.h is main's API from before the rename (dfine.h, libdfine): then
 # dfine_seg_dump is built with -DDFINE_SEG_OLD_API.
 set -euo pipefail
@@ -14,8 +15,9 @@ if ! command -v nvcc >/dev/null; then
 fi
 if [ -f "$tree/cpp/include/dfine_seg.h" ]; then lib=dfine_seg api=(); video=DFINE_SEG_BUILD_VIDEO
 else lib=dfine api=(-DDFINE_SEG_OLD_API); video=DFINE_BUILD_VIDEO; fi
+arch=(); [ -n "${CUDA_ARCH:-}" ] && arch=(-DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCH")
 cmake -S "$tree/cpp" -B "$build" -DCMAKE_BUILD_TYPE=Release -D$video=OFF \
-  -DCMAKE_CUDA_COMPILER="$(command -v nvcc)" -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCH:-120}" \
+  -DCMAKE_CUDA_COMPILER="$(command -v nvcc)" "${arch[@]}" \
   >/dev/null
 cmake --build "$build" -j --target $lib
 # the CUDA toolkit the core was configured with

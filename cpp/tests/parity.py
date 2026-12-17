@@ -17,7 +17,7 @@ plus checks of the dump itself, always gated:
 Exit code 1 when a gated comparison fails. Run it with a python that has dfine_seg and
 TensorRT, the same TensorRT the core links (the tree's .venv).
 
-The pieces are subcommands too: frames, ref, dump, compare (see --help). Every result dir
+The pieces are subcommands too: frames, ref, compare (see --help). Every result dir
 (dump or reference) holds the same .npy files per frame, described in dfine_seg_dump.cpp, plus
 info.json. References add name.sem_full.npy (uint8 label map at the image size).
 """
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shlex
 import shutil
 import subprocess
@@ -34,9 +35,29 @@ from pathlib import Path
 
 import numpy as np
 
-COCO = Path.home() / "Desktop/projects/coco/data/dataset"  # images/ + val.csv
-CITY = Path.home() / "Desktop/projects/cityscapes/data/dataset_sem"
 DET_TASKS = ("detect", "segment", "kpts")
+MARK = ".parity"  # in every result dir this tool makes: only those are ever deleted
+
+
+def fresh_dir(out: Path) -> None:
+    """An empty result dir at `out`. An existing one is deleted only if this tool made it (its
+    MARK, or only .npy files and info.json, as before MARK): never a folder of other files."""
+    if out.exists():
+        names = {p.name for p in out.iterdir()}
+        ours = MARK in names or (
+            "info.json" in names and all(n == "info.json" or n.endswith(".npy") for n in names)
+        )
+        if names and not ours:
+            raise SystemExit(f"{out} is not a parity result dir: refusing to delete it")
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    (out / MARK).touch()
+
+
+def engine_id(engine: Path) -> str:
+    """Path, size and mtime: a cached reference is stale once the engine changes."""
+    st = engine.stat()
+    return f"{engine.resolve()} {st.st_size} {st.st_mtime_ns}"
 
 
 # ---------------------------------------------------------------------------------- frames
@@ -49,14 +70,18 @@ def _val_list(root: Path) -> list[str]:
     return sorted(names)
 
 
-def make_frames(out: Path, coco: Path, n_coco: int, city: Path, n_city: int) -> Path:
+def make_frames(out: Path, coco: Path | None, n_coco: int, city: Path | None, n_city: int) -> Path:
     """Evenly spaced val images, decoded with cv2 and written as raw RGB HWC."""
     import cv2
 
+    if not (coco and n_coco > 0) and not (city and n_city > 0):
+        raise SystemExit(
+            "no frames yet: give --coco and/or --city, dataset dirs with images/ and val.csv"
+        )
     out.mkdir(parents=True, exist_ok=True)
     lines, meta = [], []
     for tag, root, n in (("coco", coco, n_coco), ("city", city, n_city)):
-        if n <= 0:
+        if root is None or n <= 0:
             continue
         names = _val_list(root)
         for i in np.linspace(0, len(names) - 1, n).round().astype(int):
@@ -154,6 +179,7 @@ def make_ref(engine: Path, frames: Path, out: Path, mode: str, conf: float) -> N
     import torch
     from dfine_seg.infer.trt_model import TRTModel
 
+    fresh_dir(out)
     model = TRTModel(str(engine), conf_thresh=conf, keep_ratio=False)
     task = (
         "sem_seg"
@@ -164,9 +190,6 @@ def make_ref(engine: Path, frames: Path, out: Path, mode: str, conf: float) -> N
         if model.has_kpts
         else "detect"
     )
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
     n_dets = 0
     metas = load_frames(frames)
     for m in metas:
@@ -198,6 +221,7 @@ def make_ref(engine: Path, frames: Path, out: Path, mode: str, conf: float) -> N
     info = dict(
         source=f"TRTModel.{mode}",
         engine=str(engine),
+        engine_id=engine_id(engine),
         task=task,
         conf=conf,
         frames=len(metas),
@@ -213,8 +237,7 @@ def make_ref(engine: Path, frames: Path, out: Path, mode: str, conf: float) -> N
 
 
 def run_dump(binary: Path, engine: Path, frames: Path, out: Path, conf: float, extra: list[str]):
-    if out.exists():
-        shutil.rmtree(out)
+    fresh_dir(out)
     cmd = [str(binary), str(engine), str(out), str(frames / "manifest.txt"), "--conf", str(conf)]
     subprocess.run(cmd + extra, check=True)
 
@@ -245,6 +268,13 @@ def _match(a: dict, b: dict, iou_min: float = 0.5) -> list[tuple[int, int]]:
             pairs.append((int(i), j))
             used.add(j)
     return pairs
+
+
+def _max_d(prev: float, d: np.ndarray) -> float:
+    """Running max of |a - b|. NaN (a NaN or inf on either side) counts as inf: Python's max()
+    would skip it, and the gate pass."""
+    v = float(d.max())
+    return math.inf if math.isnan(v) else max(prev, v)
 
 
 def compare_dirs(a_dir: Path, b_dir: Path, frames: Path, exact: bool = True) -> dict:
@@ -320,13 +350,13 @@ def compare_dirs(a_dir: Path, b_dir: Path, frames: Path, exact: bool = True) -> 
             continue
         ia_, ib_ = np.array(pairs).T
         s["pairs"] += len(pairs)
-        s["score_d"] = max(s["score_d"], float(np.abs(a["scores"][ia_] - b["scores"][ib_]).max()))
+        s["score_d"] = _max_d(s["score_d"], np.abs(a["scores"][ia_] - b["scores"][ib_]))
         bd = np.abs(a["boxes"][ia_].astype(np.float64) - b["boxes"][ib_])
-        s["box_d"] = max(s["box_d"], float(bd.max()))
+        s["box_d"] = _max_d(s["box_d"], bd)
         s["box_d_sum"] += float(bd.max(1).sum())
         if task == "kpts":
             kd = np.abs(a["kpts"][ia_].astype(np.float64) - b["kpts"][ib_])
-            s["kpts_d"] = max(s["kpts_d"], float(kd.max()))
+            s["kpts_d"] = _max_d(s["kpts_d"], kd)
         if task == "segment" and "mask_runs" in a and "mask_runs" in b:
             ra = rle_split(a["mask_nruns"], a["mask_runs"])
             rb = rle_split(b["mask_nruns"], b["mask_runs"])
@@ -522,13 +552,19 @@ def cmd_run(a) -> int:
         engines = [e for e in engines if e.stem in a.only.split(",")]
     if not engines:
         raise SystemExit(f"no engines in {a.engines}")
+    if (
+        a.baseline
+        and (work / "dumps" / a.baseline).resolve() == (work / "dumps" / a.label).resolve()
+    ):
+        raise SystemExit(f"--baseline {a.baseline} is this run's own dump (--label): pick another")
     rows, extra, report, failed = [], [], {}, []
     for eng in engines:
         refs = {}
         for mode in ("gpu_run", "call"):
             refs[mode] = work / "refs" / mode / eng.stem
             info = refs[mode] / "info.json"
-            fresh = info.exists() and json.loads(info.read_text())["conf"] == a.conf
+            old = json.loads(info.read_text()) if info.exists() else {}
+            fresh = old.get("conf") == a.conf and old.get("engine_id") == engine_id(eng)
             if a.fresh_refs or not fresh:
                 make_ref(eng, frames, refs[mode], mode, a.conf)
         dump = work / "dumps" / a.label / eng.stem
@@ -588,8 +624,8 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def frame_args(q):
-        q.add_argument("--coco", type=Path, default=COCO, help="dataset dir: images/ + val.csv")
-        q.add_argument("--city", type=Path, default=CITY, help="dataset dir: images/ + val.csv")
+        q.add_argument("--coco", type=Path, help="dataset dir with images/ + val.csv (first run)")
+        q.add_argument("--city", type=Path, help="dataset dir with images/ + val.csv (first run)")
         q.add_argument("--n-coco", type=int, default=30)
         q.add_argument("--n-city", type=int, default=8)
 

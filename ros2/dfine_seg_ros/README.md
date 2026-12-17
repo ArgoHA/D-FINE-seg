@@ -55,7 +55,7 @@ The task follows the engine. Topics are named after the Python API's result keys
 
 | topic | type | when |
 |---|---|---|
-| `~/<ns>sem_seg` | `sensor_msgs/Image` mono8: class ids on the engine's grid | sem_seg engines |
+| `~/<ns>sem_seg` | `sensor_msgs/Image` mono8: class ids on the engine's grid, 255 for classes left out by `classes` | sem_seg engines |
 | `~/<ns>sem_seg_probs` | `sensor_msgs/Image` 32FC<C>: softmax, `[h, w, C]` | sem_seg engines exported with `export.sem_seg_probs` |
 | `~/<ns>sem_seg/camera_info` | `sensor_msgs/CameraInfo` | calibration rescaled to the sem_seg grid (needs `camera_info_file`) |
 | `~/<ns>detections` | [`dfine_seg_msgs/Detections`](../dfine_seg_msgs/msg/Detections.msg) | detect, segment and kpts engines |
@@ -82,4 +82,4 @@ Jetson Orin Nano Super, 1920x1200 camera at 30 fps, a 768x480 sem_seg S then a 6
 - `cuda_sync: spin` gives the lowest latency but keeps a CPU core busy; `block` sleeps.
 - `reliable: false` (the default) publishes best effort, depth 5.
 - Set Fast DDS transports (`FASTDDS_BUILTIN_TRANSPORTS`) the same way for every ROS process on the machine: a LARGE_DATA participant and a default one discover each other but exchange no data.
-- If the camera disappears, the node reopens it every second. A fatal CUDA or engine error exits the process, and the launch file respawns it.
+- If the camera disappears, the node reopens it every second. A fatal CUDA or engine error exits the process, and the launch file respawns it (`respawn:=false` turns that off: launch would also restart a `bench_frames` run that finished).
