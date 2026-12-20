@@ -5,7 +5,8 @@ Ensures that images from the same batch stay together (either all in train or al
 This prevents data leakage between train and validation sets.
 
 Usage:
-    python split_by_batch.py --images_dir /path/to/images --labels_dir /path/to/labels --output_dir /path/to/output --val_ratio 0.15
+    python paper_assets/src/split_by_batch.py --images_dir /path/to/images \
+        --labels_dir /path/to/labels --output_dir /path/to/output --val_batches batch_5,batch_9
 """
 
 import argparse
@@ -31,6 +32,13 @@ def parse_args():
         type=float,
         default=0.15,
         help="Ratio of data for validation set (default: 0.15)",
+    )
+    parser.add_argument(
+        "--val_batches",
+        type=str,
+        default=None,
+        help="Comma-separated batch ids for val, e.g. batch_5,batch_9 (the published split). "
+        "Overrides --val_ratio and --seed",
     )
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     parser.add_argument("--copy", action="store_true", help="Copy files instead of moving them")
@@ -153,7 +161,7 @@ def split_batches(batches: dict, val_ratio: float, seed: int) -> tuple:
     """
     random.seed(seed)
 
-    batch_ids = list(batches.keys())
+    batch_ids = sorted(batches.keys())  # sorted: directory listing order differs between machines
     random.shuffle(batch_ids)
 
     # Calculate number of images per batch
@@ -287,9 +295,18 @@ def main():
         print(f"⚠️  Found {len(orphan_labels)} labels without images")
 
     # Split batches
-    train_batches, val_batches, val_count, total_images = split_batches(
-        batches, args.val_ratio, args.seed
-    )
+    if args.val_batches:
+        val_batches = args.val_batches.split(",")
+        missing = set(val_batches) - set(batches)
+        if missing:
+            raise SystemExit(f"Unknown batch ids: {sorted(missing)}; found {sorted(batches)}")
+        train_batches = [b for b in batches if b not in val_batches]
+        val_count = sum(len(batches[b]) for b in val_batches)
+        total_images = sum(len(files) for files in batches.values())
+    else:
+        train_batches, val_batches, val_count, total_images = split_batches(
+            batches, args.val_ratio, args.seed
+        )
 
     train_count = total_images - val_count
     actual_val_ratio = val_count / total_images if total_images > 0 else 0
@@ -330,6 +347,7 @@ def main():
         # Try to find classes.txt in common locations
         classes_file = None
         for path in [
+            os.path.join(args.labels_dir, "labels.txt"),  # written by taco_to_yolo.py
             os.path.join(args.labels_dir, "classes.txt"),
             os.path.join(os.path.dirname(args.labels_dir), "classes.txt"),
             os.path.join(args.output_dir, "classes.txt"),

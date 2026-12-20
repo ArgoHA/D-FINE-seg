@@ -1,7 +1,10 @@
 """
 Model Comparison Plot: F1-score vs Latency
-Reads data from a CSV file
+Reads data from a CSV file:
+    python paper_assets/src/plot_comparison.py results.csv --task detect --dataset VisDrone
 """
+
+import argparse
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -12,7 +15,12 @@ plt.rcParams["font.size"] = 11
 plt.rcParams["axes.linewidth"] = 1.2
 
 
-def plot_comparison(csv_path: str, output_name: str = "model_comparison", task: str = "segment"):
+def plot_comparison(
+    csv_path: str,
+    output_name: str = "model_comparison",
+    task: str = "segment",
+    dataset: str = "VisDrone",
+):
     """
     Plot F1-score vs Latency from a CSV file.
 
@@ -141,7 +149,7 @@ def plot_comparison(csv_path: str, output_name: str = "model_comparison", task: 
     # Labels and title
     ax.set_xlabel("Latency (ms)", fontsize=13, fontweight="medium")
     ax.set_ylabel("F1-score", fontsize=13, fontweight="medium")
-    ax.set_title(f"F1-score vs Latency, {task_display} on VisDrone dataset", fontsize=15, pad=15)
+    ax.set_title(f"F1-score vs Latency, {task_display} on {dataset} dataset", fontsize=15, pad=15)
 
     # Grid
     ax.grid(True, linestyle="--", alpha=0.4, linewidth=0.8)
@@ -174,6 +182,10 @@ def plot_comparison(csv_path: str, output_name: str = "model_comparison", task: 
 
 
 if __name__ == "__main__":
-    for task in ["detect"]:
-        csv_path = "visdrone.csv"
-        plot_comparison(csv_path, f"comparison_{task}", task)
+    ap = argparse.ArgumentParser(description="F1-score vs latency plot")
+    ap.add_argument("csv", help="columns: model ('D-FINE-seg S', 'YOLO26 S', ...), f1, latency")
+    ap.add_argument("--task", choices=("detect", "segment"), default="detect")
+    ap.add_argument("--dataset", default="VisDrone", help="dataset name for the title")
+    ap.add_argument("--out", help="output name without .png (default: comparison_<task>)")
+    args = ap.parse_args()
+    plot_comparison(args.csv, args.out or f"comparison_{args.task}", args.task, args.dataset)

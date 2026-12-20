@@ -1,0 +1,12 @@
+# TACO object detection from docs/benchmarks.md. Usage: paper_assets/src/reproduce.md.
+defaults:
+  - taco
+  - _self_
+
+task: detect
+exp_name: det_${model_name}
+paper_batch_size: {n: 24, s: 10, m: 10, l: 10, x: 8}
+
+train:
+  data_path: ${train.root}/data/dataset_det # box labels written by polys2bbox
+  decision_metrics: [f1, mAP_50]

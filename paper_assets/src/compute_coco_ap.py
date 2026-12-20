@@ -13,11 +13,13 @@ Key design decisions for memory efficiency:
 5. Batch torchmetrics updates with immediate cleanup
 6. Aggressive garbage collection
 
-Usage:
-    python -m paper_assets.compute_coco_ap
-    python -m paper_assets.compute_coco_ap model_name=s exp_name=1_2_seg_s
+Usage (from the repo root; YOLO needs Ultralytics, see paper_assets/src/reproduce.md):
+    uv run --with ultralytics==8.4.6 --with "opencv-python<5" python -m paper_assets.src.compute_coco_ap \
+        -cd paper_assets/presets -cn taco train.root=/abs/taco model_name=s
 
-Author: Generated for paper evaluation
+Models default to <path_to_save>/model.engine (D-FINE-seg) and
+<train.root>/runs/<task>/<model_name>/weights/best.engine (YOLO26, train_yolo.py). Override with
+`+dfine_weights=/abs/model.pt` / `+yolo_weights=/abs/best.pt`, e.g. to run on CPU.
 """
 
 import gc
@@ -33,15 +35,20 @@ import torch
 from faster_coco_eval.core import mask as mask_utils
 from loguru import logger
 from omegaconf import DictConfig
-from dfine_seg.infer.yolo_trt_model import YOLO_TRT_model
 from tabulate import tabulate
 from torch.utils.data import DataLoader
 from torchmetrics.detection.mean_ap import MeanAveragePrecision
 from tqdm import tqdm
 
+from dfine_seg import load_model
+from dfine_seg.config.resolve import CONFIG_NAME, config_dir
 from dfine_seg.dl.dataset import CustomDataset, Loader
-from dfine_seg.dl.utils import get_latest_experiment_name, process_boxes, process_masks, seed_worker
-from dfine_seg.infer.trt_model import TRTModel
+from dfine_seg.dl.utils import (
+    get_latest_experiment_name,
+    poly_abs_to_mask,
+    process_boxes,
+    seed_worker,
+)
 
 torch.multiprocessing.set_sharing_strategy("file_system")
 
@@ -492,7 +499,7 @@ def evaluate_single_model(
     Evaluate a model and return COCO-style AP metrics.
 
     Args:
-        model: Inference model (TRTModel or YOLO_TRT_model)
+        model: Inference model (a dfine_seg backend or YOLOModel)
         model_name: Name for logging
         data_loader: DataLoader yielding (_, targets, img_paths)
         data_path: Path to dataset root
@@ -543,13 +550,12 @@ def evaluate_single_model(
 
             gt_labels = targets["labels"].cpu()
 
-            if "masks" in targets and targets["masks"].numel() > 0:
-                gt_masks = process_masks(
-                    targets["masks"][None],
-                    processed_size,
-                    targets["orig_size"][None],
-                    keep_ratio,
-                )[batch_idx].cpu()
+            # GT masks rasterized from the original-resolution polygons, as in `dfine bench`
+            polys = targets.get("polys")
+            if polys:
+                gt_masks = torch.from_numpy(
+                    np.stack([poly_abs_to_mask(parts, orig_h, orig_w) for parts in polys])
+                ).to(torch.uint8)
             else:
                 gt_masks = None
 
@@ -662,7 +668,7 @@ def create_summary_table(all_metrics: Dict[str, Dict[str, float]]) -> pd.DataFra
     return pd.DataFrame(summary_data)
 
 
-@hydra.main(version_base=None, config_path="../", config_name="config")
+@hydra.main(version_base=None, config_path=config_dir(), config_name=CONFIG_NAME)
 def main(cfg: DictConfig):
     """Main evaluation entry point."""
     work_path = Path(cfg.train.root)
@@ -686,8 +692,8 @@ def main(cfg: DictConfig):
     # Define model configs (we'll load one at a time to save memory)
     model_configs = []
 
-    # D-FINE-seg TensorRT model
-    dfine_path = Path(cfg.train.path_to_save) / "model.engine"
+    # D-FINE-seg, TensorRT by default
+    dfine_path = Path(cfg.get("dfine_weights") or Path(cfg.train.path_to_save) / "model.engine")
     if dfine_path.exists():
         model_configs.append(
             {
@@ -700,9 +706,11 @@ def main(cfg: DictConfig):
     else:
         logger.warning(f"D-FINE-seg model not found at: {dfine_path}")
 
-    # YOLO TensorRT model
-    yolo_base_path = work_path / "runs" / cfg.task / cfg.model_name / "weights"
-    yolo_path = yolo_base_path / "best.engine"
+    # YOLO26, TensorRT by default
+    yolo_path = Path(
+        cfg.get("yolo_weights")
+        or work_path / "runs" / cfg.task / cfg.model_name / "weights" / "best.engine"
+    )
     if yolo_path.exists():
         model_configs.append(
             {
@@ -747,22 +755,26 @@ def main(cfg: DictConfig):
             # Load model just-in-time
             logger.info(f"Loading {model_name} from: {model_cfg['path']}")
             if model_cfg["type"] == "dfine":
-                model = TRTModel(
-                    model_path=model_cfg["path"],
-                    n_outputs=len(cfg.train.label_to_name),
-                    input_width=cfg.train.img_size[1],
-                    input_height=cfg.train.img_size[0],
+                extra = {"device": cfg.train.device} if model_cfg["path"].suffix == ".pt" else {}
+                model = load_model(
+                    model_cfg["path"],
+                    task=cfg.task,
                     conf_thresh=model_cfg["conf_thresh"],
-                    rect=False,
-                    half=cfg.export.half,
                     keep_ratio=cfg.train.keep_ratio,
+                    # AP without NMS, as published: the class-agnostic NMS drops the other-class
+                    # hypotheses of a box, which AP rewards (TACO det S box AP 0.198 -> 0.164)
+                    apply_nms=False,
+                    **extra,
                 )
             elif model_cfg["type"] == "yolo":
-                model = YOLO_TRT_model(
-                    model_path=str(model_cfg["path"]),
+                from paper_assets.src.yolo_model import YOLOModel  # Ultralytics only when needed
+
+                model = YOLOModel(
+                    model_cfg["path"],
+                    cfg.task,
                     conf_thresh=model_cfg["conf_thresh"],
                     imgsz=cfg.train.img_size[0],
-                    half=True,
+                    device="0" if cfg.train.device == "cuda" else cfg.train.device,
                 )
 
             # Evaluate
