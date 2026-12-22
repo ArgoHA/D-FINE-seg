@@ -214,3 +214,8 @@ Python api now supports export functionality
 - `dfine_kpts_{n,s,m,l,x}_coco.pt`, auto-downloaded by `load_model(size, task="kpts")`: keypoint AP on par with YOLO26-pose (ahead at S-L, level at X, 0.3 behind at N) at lower latency, and 7.7-15.5 higher person box AP, mostly on small people. Results: [README](README.md#person-keypoints---coco-val2017), details: [docs/benchmarks.md](docs/benchmarks.md#person-keypoints---coco-val2017).
 - **The S weights are replaced** under the same file name: +1.8 keypoint AP and +1.8 person box AP over the 2026-11-05 release. A local `pretrained/dfine_kpts_s_coco.pt` is not replaced: delete it to update.
 - fp16 export (TensorRT, `half` ONNX) clipped large decoder activations at 10000, which broke the N keypoint engine. Fixed; other released weights were not affected, but re-export your own fp16 models if they score below PyTorch.
+
+## 2026-12-22 - Resume training
+
+- `dfine train train.resume=<run dir>` continues a stopped run from its last finished epoch. Each epoch writes `resume.pt` (model, EMA and its step count, optimizer, scheduler, loss scaler, RNG states, best metric) to the run dir; it is deleted when the run ends. A resumed run must use the stopped run's config: any setting that changes training is an error.
+- On CPU with python-RNG augs only, a run stopped mid-epoch and resumed ends bit-identical to an uninterrupted one. Otherwise it is not bit-identical, like two runs with the same seed: cuDNN and the RNG of albumentations and of the persistent loader workers are not restored.

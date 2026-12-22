@@ -27,6 +27,7 @@ from dfine_seg import __version__
 from dfine_seg.api.ckpt import load_and_describe
 from dfine_seg.config.resolve import CONFIG_NAME, config_dir
 from dfine_seg.dl.dataset import Loader
+from dfine_seg.dl.resuming import Resume
 from dfine_seg.dl.utils import (
     append_history,
     auto_batch_size,
@@ -237,7 +238,7 @@ def training_optimizer(model, cfg):
         model,
         lr=cfg.train.base_lr,
         backbone_lr=cfg.train.backbone_lr,
-        betas=cfg.train.betas,
+        betas=tuple(cfg.train.betas),  # plain type: resume.pt loads with weights_only
         weight_decay=cfg.train.weight_decay,
         base_lr=cfg.train.base_lr,
         use_muon=cfg.train.get("use_muon", False),
@@ -282,6 +283,7 @@ class Trainer:
         )
         if self.distributed and cfg.train.get("rare_class_sampling", False):
             raise ValueError("train.rare_class_sampling is not supported with DDP")
+        self.resume = Resume(cfg)  # train.resume: may redirect path_to_save
         self.rank = get_rank()
         self.world_size = get_world_size()
         self.is_main = self.rank == 0
@@ -352,6 +354,7 @@ class Trainer:
                     name=cfg.exp,
                     config=OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True),
                     settings=wandb.Settings(init_timeout=30),
+                    **self.resume.wandb_args,
                 )
             except Exception as e:
                 logger.warning(f"wandb is not available ({e}); training will continue without it")
@@ -359,7 +362,8 @@ class Trainer:
 
         log_file = Path(cfg.train.path_to_save) / "train_log.txt"
         if (not self.distributed) or self.is_main:
-            log_file.unlink(missing_ok=True)
+            if not self.resume.state:
+                log_file.unlink(missing_ok=True)
             logger.add(log_file, format="{message}", level="INFO", rotation="10 MB")
             logger.info(
                 f"Experiment: {cfg.exp}, Task: {self.task}, Annotations: {self.annotations_format}"
@@ -886,13 +890,16 @@ class Trainer:
 
     def train(self) -> None:
         self.t_start = time.time()
+        start_epoch = 1
         best_metric = 0
         cur_iter = 0
         ema_iter = 0
         self.early_stopping_steps = 0
         one_epoch_time = None
         history_path = self.path_to_save / "history.jsonl"
-        if self.is_main:  # a same-day rerun reuses the run dir; don't mix two runs' epochs
+        if self.resume.state:
+            start_epoch, best_metric, cur_iter, ema_iter = self.resume.restore(self)
+        elif self.is_main:  # a same-day rerun reuses the run dir; don't mix two runs' epochs
             history_path.unlink(missing_ok=True)
 
         def optimizer_step(step_scheduler: bool):
@@ -934,7 +941,7 @@ class Trainer:
             for g, synced in zip(grads, _unflatten_dense_tensors(flat, grads)):
                 g.copy_(synced)
 
-        for epoch in range(1, self.epochs + 1):
+        for epoch in range(start_epoch, self.epochs + 1):
             if self.distributed and self.train_sampler is not None:
                 self.train_sampler.set_epoch(epoch)
 
@@ -1076,6 +1083,7 @@ class Trainer:
                 logger.info("Including background images")
 
             one_epoch_time = time.time() - epoch_start_time
+            self.resume.save(self, epoch, best_metric, cur_iter, ema_iter)
 
             local_stop = False
             stop_reason = ""
