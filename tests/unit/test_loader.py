@@ -24,7 +24,7 @@ def weights(tmp_path):
             (tmp_path / f"dfine_{size}_obj2coco.pt").touch()
         (tmp_path / f"dfine_seg_{size}_coco.pt").touch()
         (tmp_path / f"dfine_sem_{size}_cityscapes.pt").touch()
-    (tmp_path / "dfine_kpts_s_coco.pt").touch()
+        (tmp_path / f"dfine_kpts_{size}_coco.pt").touch()
     return tmp_path
 
 
@@ -77,13 +77,16 @@ def test_sem_seg_weights_are_cityscapes_only(weights):
 
 
 def test_kpts_filename(weights):
-    assert pretrained_path("s", "kpts", weights_dir=weights).endswith("dfine_kpts_s_coco.pt")
+    for size in SIZES:
+        path = pretrained_path(size, "kpts", weights_dir=weights)
+        assert path.endswith(f"dfine_kpts_{size}_coco.pt")
     with pytest.raises(ValueError, match="only for dataset='coco'"):
         pretrained_path("s", "kpts", "cityscapes", weights)
 
 
 @pytest.mark.parametrize(
-    "args, released", [(("n", "detect", "obj2coco"), ["s", "m", "l", "x"]), (("m", "kpts"), ["s"])]
+    "args, released",
+    [(("n", "detect", "obj2coco"), ["s", "m", "l", "x"])],
 )
 def test_unreleased_weights_raise(weights, args, released):
     """Not a raw Hugging Face 404: the error names the sizes that were released."""

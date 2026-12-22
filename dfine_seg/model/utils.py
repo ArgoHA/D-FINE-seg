@@ -15,7 +15,7 @@ _SIZE = r"(n|s|m|l|x)"
 _COCO_RELEASES = (rf"seg_{_SIZE}_coco", rf"{_SIZE}_coco", r"(s|m|l|x)_obj2coco")  # no n obj2coco
 _CITYSCAPES_RELEASES = (rf"sem_{_SIZE}_cityscapes",)
 # COCO person keypoints: carries its own meta (one class, point names), so not COCO-family
-_KPTS_RELEASES = (r"kpts_s_coco",)
+_KPTS_RELEASES = (r"kpts_(n|s|m|l|x)_coco",)
 _FILENAME_RE = re.compile(
     rf"^dfine_(?:{'|'.join(_COCO_RELEASES + _CITYSCAPES_RELEASES + _KPTS_RELEASES)})\.pt$"
 )

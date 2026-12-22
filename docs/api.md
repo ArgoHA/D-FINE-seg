@@ -58,7 +58,7 @@ model = load_model("s", task="kpts")                    # COCO person keypoints
 model = load_model("runs/exp/model.pt", conf_thresh=0.3)
 ```
 
-Released weights: detection `n`-`x` (`obj2coco`: `s`-`x`), `segment` `n`-`x`, `sem_seg` `n`-`x`, `kpts` `s` only. Other combinations raise `ValueError`.
+Released weights: detection `n`-`x` (`obj2coco`: `s`-`x`), `segment` `n`-`x`, `sem_seg` `n`-`x`, `kpts` `n`-`x`. Other combinations raise `ValueError`.
 
 ### Engine, ONNX and other graph files
 

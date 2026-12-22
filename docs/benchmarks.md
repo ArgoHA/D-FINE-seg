@@ -1,6 +1,6 @@
 # Benchmarks (archive)
 
-The headline result - semantic segmentation on Cityscapes at native 1024x2048 - is in the [main README](https://github.com/ArgoHA/D-FINE-seg#benchmarks). The full 28-model comparison, protocol and per-class IoU: [cityscapes-benchmark](https://github.com/ArgoHA/cityscapes-benchmark). The results below are older and are not updated with every latency/accuracy improvement in this repo.
+The headline result - semantic segmentation on Cityscapes at native 1024x2048 - is in the [main README](https://github.com/ArgoHA/D-FINE-seg#benchmarks). The full 28-model comparison, protocol and per-class IoU: [cityscapes-benchmark](https://github.com/ArgoHA/cityscapes-benchmark). The COCO person keypoints comparison below is current (December 2026); the other results are older and are not updated with every latency/accuracy improvement in this repo.
 
 ### Metrics
 
@@ -14,6 +14,54 @@ The headline result - semantic segmentation on Cityscapes at native 1024x2048 - 
 
 - **mIoU** (decision metric) - macro-averaged: per-class pixel IoU = TP / (TP + FP + FN), averaged over classes present in GT, so every class has equal weight regardless of pixel count.
 - **pixel_acc** - micro: fraction of all valid pixels classified correctly, so it is dominated by large classes.
+
+**Keypoints** - COCO keypoint AP: each predicted person (score + 17 points) is matched to a GT person by OKS (object keypoint similarity), not box IoU. OKS turns each labelled point's pixel error into a 0-1 score, scaled by the person's size and a per-point tolerance (strict for eyes, loose for hips), and averages over the labelled points; the predicted box is not used. AP is averaged over OKS thresholds 0.50-0.95. GT people without labelled keypoints are ignored: predictions on them count neither way.
+
+### Person keypoints - COCO val2017
+
+The released `dfine_kpts_*_coco.pt` weights vs the official YOLO26-pose (Ultralytics 8.4.92) and RF-DETR Keypoint (Preview) (rfdetr 1.8.3) weights. All 5,000 val2017 images at 640x640 (RF-DETR at its 576x576), official COCO evaluation (faster-coco-eval). Each framework runs its own shipped TensorRT pipeline (D-FINE-seg TensorRT 11.5, Ultralytics 10.13, RF-DETR 10.11), fp16, batch 1, confidence 0.001, RTX 5070 Ti. Latency: end-to-end call per image (no image decoding), mean over the 2,346 val images with people, median of 3 rounds alternating every model. Params: YOLO26 fused, as Ultralytics publishes them. Bold: best in each size group.
+
+| model | params (M) | kpt AP | AP50 | AP75 | APm | APl | person box AP | e2e ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| D-FINE-seg-N | 4.60 | 55.87 | **81.91** | 60.22 | 48.67 | 67.19 | **51.08** | **1.40** |
+| YOLO26n-pose | 2.93 | **56.16** | 81.27 | **61.01** | **48.84** | **68.34** | 43.34 | 1.84 |
+| **D-FINE-seg-S** | 13.46 | **66.68** | **88.27** | **72.58** | **60.92** | **76.54** | **61.17** | **1.97** |
+| YOLO26s-pose | 10.36 | 62.23 | 85.05 | 68.29 | 55.40 | 73.26 | 47.55 | 2.13 |
+| **D-FINE-seg-M** | 22.85 | **68.77** | **88.86** | **75.45** | **63.58** | **78.05** | **63.14** | **2.48** |
+| YOLO26m-pose | 21.54 | 68.16 | 88.75 | 75.15 | 62.87 | 77.30 | 49.42 | 2.68 |
+| **D-FINE-seg-L** | 34.77 | **70.25** | **90.34** | **76.97** | **64.84** | **79.73** | **65.06** | **2.95** |
+| YOLO26l-pose | 25.93 | 69.45 | 89.50 | 76.25 | 64.63 | 78.09 | 49.74 | 3.21 |
+| **D-FINE-seg-X** | 66.14 | 70.99 | 90.39 | 77.46 | 65.86 | 80.47 | **66.06** | **4.03** |
+| YOLO26x-pose | 57.56 | 71.03 | 90.38 | 77.90 | **66.49** | 79.41 | 50.56 | 4.51 |
+| RF-DETR Keypoint (Preview) | 40.72 | **71.87** | **90.78** | **79.04** | 65.07 | **81.54** | 51.64 | 4.79 |
+
+- S, M and L beat YOLO26-pose on every accuracy column, X ties it (70.99 vs 71.03), N is 0.29 behind; D-FINE-seg has 7-24% lower latency at every size. RF-DETR Keypoint (Preview) is the most accurate, +0.88 over X at 19% higher latency.
+- Cross-check: Roboflow's own evaluation of the YOLO26-pose and RF-DETR weights is within 0.3 AP of ours; Ultralytics' validator (on the 2,346 val images with people) reads 0.6-0.9 higher.
+
+#### Person boxes
+
+Keypoint AP scores only people with labelled keypoints. In val2017 that excludes every small person (4,308, under 32x32 px), while 98% of medium and large people have keypoints. YOLO26-pose was also trained without such people: Ultralytics' coco-pose labels drop the 75,027 of them in the training images, D-FINE-seg keeps them as box targets. So the person box AP gap is mostly small people:
+
+| model | box AP | small | medium | large |
+|---|---:|---:|---:|---:|
+| **D-FINE-seg-N** | **51.1** | **27.2** | **61.9** | **76.7** |
+| YOLO26n-pose | 43.3 | 13.6 | 59.9 | 74.9 |
+| **D-FINE-seg-S** | **61.2** | **40.2** | **70.2** | **82.3** |
+| YOLO26s-pose | 47.6 | 15.2 | 65.5 | 78.7 |
+| **D-FINE-seg-M** | **63.1** | **43.6** | **71.8** | **83.6** |
+| YOLO26m-pose | 49.4 | 15.4 | 69.2 | 80.9 |
+| **D-FINE-seg-L** | **65.1** | **46.2** | **73.4** | **84.5** |
+| YOLO26l-pose | 49.7 | 14.7 | 70.4 | 81.5 |
+| **D-FINE-seg-X** | **66.1** | **46.6** | **74.6** | **85.0** |
+| YOLO26x-pose | 50.6 | 14.1 | 71.8 | 83.0 |
+| RF-DETR Keypoint (Preview) | 51.6 | 23.7 | 70.8 | 81.6 |
+
+Our 20-epoch YOLO26s-pose run on labels that keep these people reaches 34.6 small-person box AP vs 18.4 for the official weights (2,346 val images with people; different inits).
+
+#### Training
+
+- **D-FINE-seg**: S-X 55 epochs from `dfine_*_obj2coco.pt`; N a 70-epoch schedule from `dfine_n_coco.pt`, stopped by a GPU driver hang in epoch 64 (best epoch, 63, released). Multi-scale 480-800 px, mosaic (off for the last 5 epochs), effective batch 24, one RTX 5070 Ti, 19-49 h. Best epoch by validation on the 2,346 val images with people.
+- **YOLO26-pose** (checkpoint metadata): Objects365 init, 300 epochs (X: 150), batch 128. **RF-DETR Keypoint (Preview)**: schedule not published.
 
 ### Cityscapes - vs YOLO26 and RF-DETR (fine-tuning)
 

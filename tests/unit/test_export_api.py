@@ -214,6 +214,33 @@ def test_fp16_conversion_constant_of_shape(fill):
     np.testing.assert_allclose(sess.run(None, {"x": x})[0], x + (fill or 0.0))
 
 
+def test_fp16_conversion_keeps_clamp_bounds():
+    """The converter's default max_finite_val (1e4) rewrote the decoder's clamp(+-65504) to
+    +-1e4, which clipped the N kpts decoder (activations ~19k) and broke its fp16 engine."""
+    pytest.importorskip("onnx")
+    pytest.importorskip("onnxconverter_common")
+    import numpy as np
+    from onnx import TensorProto, helper, numpy_helper
+
+    from dfine_seg.dl.export import _fp16_with_fp32_io
+
+    bounds = [
+        numpy_helper.from_array(np.array(v, np.float32), name)
+        for name, v in (("lo", -65504.0), ("hi", 65504.0))
+    ]
+    graph = helper.make_graph(
+        [helper.make_node("Clip", ["x", "lo", "hi"], ["y"], name="clamp")],
+        "g",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 4])],
+        [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1, 4])],
+        initializer=bounds,
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 19)], ir_version=10)
+    fp16 = _fp16_with_fp32_io(model)
+    got = {i.name: numpy_helper.to_array(i).item() for i in fp16.graph.initializer}
+    assert got == {"lo": -65504.0, "hi": 65504.0}
+
+
 @pytest.mark.gpu
 @pytest.mark.parametrize("half", [False, True])
 def test_tensorrt_parse_failure_raises(tmp_path, half):

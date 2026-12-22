@@ -32,6 +32,10 @@ FORMATS = (*DEFAULT_FORMATS, "litert")
 _SIZE_BUFFERS = ("decoder.anchors", "decoder.valid_mask")
 _MASK_HEAD = ("decoder.mask_decoder.", "decoder.mask_head.")
 
+# onnxconverter_common clamps fp16 constants to +-1e4 by default. That turned the decoder's
+# clamp(+-65504) into +-1e4 and broke the N kpts engine (its FFN outputs reach ~19k).
+_FP16_MAX = float(np.finfo(np.float16).max)
+
 
 class DFINEPostProcessor(nn.Module):
     """Fused detection postprocessor baked into the exported graph.
@@ -323,7 +327,9 @@ def export_to_onnx(
         kv = onnx_model.metadata_props.add()
         kv.key, kv.value = "img_size", f"{x_test.shape[2]}x{x_test.shape[3]}"
     if half:
-        onnx_model = float16.convert_float_to_float16(onnx_model, keep_io_types=True)
+        onnx_model = float16.convert_float_to_float16(
+            onnx_model, keep_io_types=True, max_finite_val=_FP16_MAX
+        )
 
     try:
         import onnxsim  # Linux-only dependency: elsewhere the graph is saved unsimplified
@@ -537,7 +543,9 @@ def _fp16_with_fp32_io(model):
     # Resize in fp16 too (the converter blocks it by default): an fp32 Resize and its casts cost
     # 13% engine latency on seg and 11% on sem_seg (TRT 11.5, S, 640)
     block = [op for op in float16.DEFAULT_OP_BLOCK_LIST if op != "Resize"]
-    model = float16.convert_float_to_float16(model, keep_io_types=True, op_block_list=block)
+    model = float16.convert_float_to_float16(
+        model, keep_io_types=True, op_block_list=block, max_finite_val=_FP16_MAX
+    )
     # keep_io_types misses outputs of the ops the converter keeps in fp32 (TopK -> scores) and
     # casts them to fp16. Make that cast fp32 again: a no-op on the fp32 output.
     for node in model.graph.node:

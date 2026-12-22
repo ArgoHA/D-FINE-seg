@@ -38,7 +38,7 @@ D-FINE-seg is a framework for real-time **object detection**, **keypoint estimat
 **See it run:** [dfine-seg.argoai.space](https://dfine-seg.argoai.space) - demos of all four tasks on real footage (off-road driving, mining, reefs, crowds, thermal cameras, radio astronomy), with the benchmarks behind them.
 
 - End-to-end workflow - dataset prep -> training (DDP, EMA, AMP, mosaic) -> export (ONNX, TensorRT, OpenVINO, CoreML) -> benchmarked multi-backend inference
-- Accuracy - Cityscapes semantic segmentation at native 1024x2048: D-FINE-seg-X reaches 84.84 mIoU at 14.6 ms end-to-end, the highest of [28 models](https://github.com/ArgoHA/cityscapes-benchmark/blob/main/results/RESULTS_SEMSEG_NATIVE.csv) - +1.26 mIoU over YOLO26-x, and +1.5 mIoU over Mask2Former Swin-L with 6.4x lower latency and a quarter of the params - and D-FINE-seg-L matches or beats YOLO26-x on every axis; also beats YOLO26 and RF-DETR on 640 Cityscapes detection & instance-seg F1, YOLO26 on TACO and VisDrone, and YOLO26s-pose on COCO person keypoints with S - 65.4 vs 62.7 AP at the same latency (TensorRT FP16, end-to-end protocol)
+- Accuracy - Cityscapes semantic segmentation at native 1024x2048: D-FINE-seg-X reaches 84.84 mIoU at 14.6 ms end-to-end, the highest of [28 models](https://github.com/ArgoHA/cityscapes-benchmark/blob/main/results/RESULTS_SEMSEG_NATIVE.csv) - +1.26 mIoU over YOLO26-x, and +1.5 mIoU over Mask2Former Swin-L with 6.4x lower latency and a quarter of the params - and D-FINE-seg-L matches or beats YOLO26-x on every axis; also beats YOLO26 and RF-DETR on 640 Cityscapes detection & instance-seg F1, YOLO26 on TACO and VisDrone (TensorRT FP16, end-to-end protocol). [COCO person keypoints](#person-keypoints---coco-val2017): keypoint AP on par with YOLO26-pose (ahead at S-L, level at X, 0.3 behind at N) at lower latency, and much better person boxes, especially small people: 2-3.3x YOLO26-pose's small-person box AP
 - Paper - [D-FINE-seg: Object Detection and Instance Segmentation Framework with Multi-Backend Deployment](https://arxiv.org/abs/2602.23043); applied to radio astronomy in [Revisiting RadioGalaxyNET](https://arxiv.org/abs/2611.29798) (radio galaxies and their infrared hosts)
 
 One frame, three of the four tasks, one config flag:
@@ -79,7 +79,7 @@ pip install dfine-seg           # inference + training
 pip install 'dfine-seg[all]'    # + every export backend, SAM3
 ```
 
-Pretrained weights auto-download from [Hugging Face](https://huggingface.co/ArgoSA/D-FINE-seg) on first use: detection on COCO (`dfine_{n,s,m,l,x}_coco.pt`, and `dfine_{s,m,l,x}_obj2coco.pt` - Objects365 pretraining, then COCO), COCO instance segmentation (`dfine_seg_{n,s,m,l,x}_coco.pt`), Cityscapes semantic segmentation (`dfine_sem_{n,s,m,l,x}_cityscapes.pt`), COCO person keypoints (`dfine_kpts_s_coco.pt`).
+Pretrained weights auto-download from [Hugging Face](https://huggingface.co/ArgoSA/D-FINE-seg) on first use: detection on COCO (`dfine_{n,s,m,l,x}_coco.pt`, and `dfine_{s,m,l,x}_obj2coco.pt` - Objects365 pretraining, then COCO), COCO instance segmentation (`dfine_seg_{n,s,m,l,x}_coco.pt`), Cityscapes semantic segmentation (`dfine_sem_{n,s,m,l,x}_cityscapes.pt`), COCO person keypoints (`dfine_kpts_{n,s,m,l,x}_coco.pt`, S-X trained from the Objects365 -> COCO detection weights, N from the COCO ones).
 
 <details>
 <summary>Extras, if you need them (backends are large and platform-specific)</summary>
@@ -94,7 +94,7 @@ Pretrained weights auto-download from [Hugging Face](https://huggingface.co/Argo
 
 </details>
 
-Two-line predict:
+Two-line predict (paths below are placeholders - point them at your own image and checkpoint):
 
 ```python
 from dfine_seg import load_model, read_image, Visualizer
@@ -105,7 +105,7 @@ model = load_model("x", task="sem_seg")              # Cityscapes semantic segme
 model = load_model("s", task="kpts")                 # COCO person keypoints (17 points)
 model = load_model("output/models/exp/model.pt")     # your checkpoint - size/task/classes/input size auto-detected, supports: .pt | .engine | .onnx | .xml
 
-img = read_image("path/to/image.jpg")
+img = read_image("path/to/image.jpg")                # placeholder - any local image file
 out = model(img)[0]
 print(out["boxes"], out["scores"], [model.names[int(i)] for i in out["labels"]])
 
@@ -176,7 +176,7 @@ Every object has a box and the same K points (`train.kpts.shape: [K, 3]`); class
 - `train.kpts.flip_idx` is required when `K > 1` and `left_right_flip` or `up_down_flip` > 0: after a flip, slot `i` takes the point from slot `flip_idx[i]`. A mirrored left eye is a right eye, so symmetric pairs must swap (`[0, 2, 1, 4, 3, ...]` for COCO, `[1, 0]` for two eyes); points without a mirror partner keep their slot (`[0, 1]` for head, tail). The config template ships COCO's person order next to `shape: [17, 3]`; set your own for other points.
 - `train.kpts.sigmas`: per-point OKS tolerance, larger is more forgiving (COCO's 17 for K=17, else 0.07); they also scale the OKS loss and matching cost. Rule of thumb for custom points: `σ ≈ 0.6 x r`, where `r` is the error, as a fraction of `sqrt(box w x h)`, that should still score 0.5 (0.07 -> 12% of the box size).
 - `conf_thresh` is the presence threshold for drawing, `dfine infer` labels and `presence_f1`; `visible_thresh` splits drawn and written points into visible / occluded. Model outputs keep all K points with their scores, so filter them yourself, e.g. `kpts[..., 2] >= conf_thresh`. `skeleton` (zero-based pairs, drawing only) and `names` are stored in the checkpoint.
-- Released S weights: `load_model("s", task="kpts")` - COCO person keypoints, also a ready init for your own person keypoint data.
+- Released weights for every size: `load_model("s", task="kpts")` (`"n"` to `"x"`) - COCO person keypoints, also a ready init for your own person keypoint data.
 - Otherwise init from the detection weights; `train.kpts.freeze_except_kpt: True` trains only the keypoint modules.
 - Metrics: `f1_kpt` (OKS >= 0.5), `mAP_50_95_kpt` (COCO keypoint AP), `kpt_px_err` (mean error in original-image pixels), `presence_f1`, `visible_acc`, and box `mAP_50_95` / `f1`; `extended_metrics.csv` adds precision / recall, `mAP_50_kpt`, mean OKS and PCK.
 
@@ -431,6 +431,29 @@ An engine stores no class names and no preprocessing settings: pass `names` and 
 | RF-DETR-seg-medium | 35.4 | 432x432 | 0.35 | 0.62 | 0.789 | 0.51 | 0.346 | 16.81 | **1.77** |
 
 The 640 semantic segmentation comparison is superseded by the native-resolution results above. Metric definitions, the VisDrone and TACO benchmarks, COCO-style APs and the export-format comparisons: [docs/benchmarks.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/docs/benchmarks.md)
+
+### Person keypoints - COCO val2017
+
+The released `dfine_kpts_*_coco.pt` weights vs the official YOLO26-pose weights and RF-DETR Keypoint (Preview). All 5,000 val2017 images, official COCO evaluation; each framework runs its own TensorRT fp16 pipeline, batch 1, end-to-end latency on an RTX 5070 Ti. Bold: best in each size group.
+
+| model | params (M) | kpt AP | person box AP | e2e ms |
+|---|---:|---:|---:|---:|
+| D-FINE-seg-N | 4.60 | 55.87 | **51.08** | **1.40** |
+| YOLO26n-pose | 2.93 | **56.16** | 43.34 | 1.84 |
+| **D-FINE-seg-S** | 13.46 | **66.68** | **61.17** | **1.97** |
+| YOLO26s-pose | 10.36 | 62.23 | 47.55 | 2.13 |
+| **D-FINE-seg-M** | 22.85 | **68.77** | **63.14** | **2.48** |
+| YOLO26m-pose | 21.54 | 68.16 | 49.42 | 2.68 |
+| **D-FINE-seg-L** | 34.77 | **70.25** | **65.06** | **2.95** |
+| YOLO26l-pose | 25.93 | 69.45 | 49.74 | 3.21 |
+| **D-FINE-seg-X** | 66.14 | 70.99 | **66.06** | **4.03** |
+| YOLO26x-pose | 57.56 | 71.03 | 50.56 | 4.51 |
+| RF-DETR Keypoint (Preview) | 40.72 | **71.87** | 51.64 | 4.79 |
+
+- **Keypoints**: S, M and L beat YOLO26-pose of the same size at 7-8% lower latency, X ties YOLO26x-pose at 11% lower latency, N is 0.29 behind YOLO26n-pose at 24% lower latency. RF-DETR Keypoint (Preview) is the most accurate, +0.88 over X at 19% higher latency.
+- **Person boxes**: the gap comes from small people (under 32x32 px, 40% of COCO's people), whom keypoint AP does not score: box AP on them alone is 46.6 for X and 14.1 for YOLO26x-pose, while on medium and large people the two are within 3 AP. YOLO26-pose was trained without the COCO people that have no labelled keypoints; D-FINE-seg keeps them as box targets.
+
+Full table (AP50, AP75, APm, APl), protocol, the box AP breakdown and training details: [docs/benchmarks.md](https://github.com/ArgoHA/D-FINE-seg/blob/main/docs/benchmarks.md#person-keypoints---coco-val2017)
 
 ### C++ core
 

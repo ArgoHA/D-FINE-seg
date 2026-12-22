@@ -148,7 +148,7 @@ The last decoder layer's denoising queries now get class/box supervision in inst
 
 `dfine_kpts_s_coco.pt` auto-downloads with `load_model("s", task="kpts")`; it can also be the init for your own keypoint data (`train.pretrained_model_path`). Apache-2.0, like the other COCO weights.
 
-COCO val2017 at 640, official COCO AP; latency is end-to-end with each framework's own pipeline, TensorRT fp16, batch 1, RTX 5070 Ti.
+COCO val2017 images that contain people (2,346 of 5,000) at 640, official COCO AP; latency is end-to-end with each framework's own pipeline, TensorRT fp16, batch 1, RTX 5070 Ti.
 
 | Model | keypoint AP | AP50 / AP75 | person box AP | TensorRT fp16 latency |
 |-------|-------------|-------------|---------------|-----------------------|
@@ -208,3 +208,9 @@ Python api now supports export functionality
 - **ROS 2 node** (`ros2/dfine_seg_ros`): V4L2 camera to TensorRT with no copies, all four tasks, several models per node; topics follow the Python result keys. Jetson Orin Nano Super, 1920x1200 camera, sem_seg S: exposure to published in 34.9 ms.
 - **C++ core API**, renamed `dfine_seg` (`libdfine_seg.so`, `dfine_seg.h`, `find_package(dfine_seg)`): camera formats (YUYV, NV12, host or device), uint8 resize by default like training, masks cropped to boxes, sem_seg probs, a header-only C++ wrapper. Code using the old C API needs the new names.
 - **`dfine_seg_cam`**: the same camera pipeline without ROS.
+
+## 2026-12-22 - COCO person keypoint weights for every size
+
+- `dfine_kpts_{n,s,m,l,x}_coco.pt`, auto-downloaded by `load_model(size, task="kpts")`: keypoint AP on par with YOLO26-pose (ahead at S-L, level at X, 0.3 behind at N) at lower latency, and 7.7-15.5 higher person box AP, mostly on small people. Results: [README](README.md#person-keypoints---coco-val2017), details: [docs/benchmarks.md](docs/benchmarks.md#person-keypoints---coco-val2017).
+- **The S weights are replaced** under the same file name: +1.8 keypoint AP and +1.8 person box AP over the 2026-11-05 release. A local `pretrained/dfine_kpts_s_coco.pt` is not replaced: delete it to update.
+- fp16 export (TensorRT, `half` ONNX) clipped large decoder activations at 10000, which broke the N keypoint engine. Fixed; other released weights were not affected, but re-export your own fp16 models if they score below PyTorch.
