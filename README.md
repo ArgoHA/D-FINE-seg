@@ -273,6 +273,7 @@ Enable **DDP** (multi-GPU) by setting `train.ddp.enabled: True` and `train.ddp.n
 | **Albumentations** | Rotation, flip, blur, noise, gamma, grayscale, HSV color jitter, coarse dropout, multiscale (configurable size range) |
 | **OneCycleLR scheduler** | Separate learning rates for backbone and head |
 | **Early stopping** | Configurable patience |
+| **Resume** | After each epoch the run dir gets `resume.pt` (weights, EMA, optimizer, scheduler, RNG states). `dfine train train.resume=<run dir>` continues a stopped run from its last finished epoch with the same config (paths, `num_workers` and logging may change). Deleted when the run ends |
 | **WandB integration** | Automatic experiment tracking |
 | **Optimal threshold search** | Auto-finds best confidence threshold after training |
 | **Background warm-up** | Ignore background-only images for N initial epochs |
