@@ -781,7 +781,8 @@ def main(cfg: DictConfig):
             metrics = evaluate_single_model(
                 model=model,
                 model_name=model_name,
-                data_loader=val_loader,
+                # the split `dfine bench` scores: test when it exists (VisDrone test-dev), else val
+                data_loader=test_loader if test_loader is not None else val_loader,
                 data_path=data_path,
                 processed_size=tuple(cfg.train.img_size),
                 keep_ratio=cfg.train.keep_ratio,

@@ -36,7 +36,7 @@ if(NOT DEFINED CMAKE_CUDA_COMPILER AND NOT DEFINED ENV{CUDACXX})
     set(CMAKE_CUDA_COMPILER /usr/local/cuda/bin/nvcc)  # JetPack does not put nvcc on the PATH
   endif()
 endif()
-project(dfine_seg VERSION 0.9.2 LANGUAGES CXX CUDA)
+project(dfine_seg VERSION 0.9.3 LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

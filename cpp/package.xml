@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dfine_seg</name>
-  <version>0.9.2</version>
+  <version>0.9.3</version>
   <description>
     D-FINE-seg C++ inference core (libdfine_seg): TensorRT engine and fused CUDA pre/postprocessing
     for detection, instance segmentation, semantic segmentation and keypoints. Plain CMake, no

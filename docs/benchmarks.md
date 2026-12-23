@@ -100,6 +100,8 @@ RF-DETR has no semantic segmentation task, so this one is D-FINE-seg vs YOLO26.
 
 ### Other datasets
 
+Steps to reproduce the VisDrone and TACO comparisons: [paper_assets/src/reproduce.md](../paper_assets/src/reproduce.md).
+
 <details>
 <summary><b>VisDrone - object detection</b></summary>
 

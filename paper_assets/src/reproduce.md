@@ -13,10 +13,10 @@ git clone https://github.com/ArgoHA/D-FINE-seg && cd D-FINE-seg
 uv sync --extra export --extra trt
 ```
 
-YOLO26 needs [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0 and not a D-FINE-seg dependency. The commands below add it to a temporary environment on top of the project one with `uv run --with`; the OpenCV pin keeps the project's OpenCV major version:
+YOLO26 needs [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0 and not a D-FINE-seg dependency. The commands below add it to a temporary environment on top of the project one with `uv run --with`; the OpenCV pin keeps the project's OpenCV major version. Define this shell function (bash or zsh) first:
 
 ```bash
-ULTRA="uv run --with ultralytics==8.4.6 --with opencv-python<5"
+ultra() { uv run --with ultralytics==8.4.6 --with 'opencv-python<5' "$@"; }
 ```
 
 ## TACO
@@ -83,11 +83,11 @@ ULTRA="uv run --with ultralytics==8.4.6 --with opencv-python<5"
 7. Train, export and bench YOLO26 (100 epochs, 640x640, TensorRT FP16). `bench_yolo` runs the YOLO26 engine through the D-FINE-seg bench: same split, same matching and metrics, same end-to-end timer, Ultralytics' own pre- and postprocessing.
 
    ```bash
-   $ULTRA python paper_assets/src/train_yolo.py --data $ROOT/data/yolo_data/dataset.yaml --project $ROOT --task segment
-   $ULTRA python paper_assets/src/train_yolo.py --data $ROOT/data/yolo_data_det/dataset.yaml --project $ROOT --task detect
+   ultra python paper_assets/src/train_yolo.py --data $ROOT/data/yolo_data/dataset.yaml --project $ROOT --task segment
+   ultra python paper_assets/src/train_yolo.py --data $ROOT/data/yolo_data_det/dataset.yaml --project $ROOT --task detect
    for s in n s m l x; do
-     $ULTRA python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn taco train.root=$ROOT model_name=$s
-     $ULTRA python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn taco_det train.root=$ROOT model_name=$s
+     ultra python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn taco train.root=$ROOT model_name=$s
+     ultra python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn taco_det train.root=$ROOT model_name=$s
    done
    ```
 
@@ -97,8 +97,8 @@ ULTRA="uv run --with ultralytics==8.4.6 --with opencv-python<5"
 
    ```bash
    for s in n s m l x; do
-     $ULTRA python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn taco train.root=$ROOT model_name=$s
-     $ULTRA python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn taco_det train.root=$ROOT model_name=$s
+     ultra python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn taco train.root=$ROOT model_name=$s
+     ultra python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn taco_det train.root=$ROOT model_name=$s
    done
    ```
 
@@ -111,7 +111,7 @@ The original splits are kept (VisDrone2019-DET train / val / test-dev); metrics 
 1. Download VisDrone and convert it to YOLO labels with Ultralytics' dataset config (about 2.3 GB). It prints where the dataset landed; set `VD` to that path and `ROOT=/abs/path/to/visdrone`.
 
    ```bash
-   $ULTRA python -c "from ultralytics.data.utils import check_det_dataset; print(check_det_dataset('VisDrone.yaml')['path'])"
+   ultra python -c "from ultralytics.data.utils import check_det_dataset; print(check_det_dataset('VisDrone.yaml')['path'])"
    ```
 
 2. Build the D-FINE-seg dataset (`train.csv`, `val.csv` and `test.csv`; `dfine bench` uses `test.csv` when it exists):
@@ -127,11 +127,11 @@ The original splits are kept (VisDrone2019-DET train / val / test-dev); metrics 
 3. Train, export and bench both models, then the APs:
 
    ```bash
-   $ULTRA python paper_assets/src/train_yolo.py --data VisDrone.yaml --project $ROOT --task detect
+   ultra python paper_assets/src/train_yolo.py --data VisDrone.yaml --project $ROOT --task detect
    for s in n s m l x; do
      uv run dfine main -cd paper_assets/presets -cn visdrone train.root=$ROOT model_name=$s
-     $ULTRA python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn visdrone train.root=$ROOT model_name=$s
-     $ULTRA python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn visdrone train.root=$ROOT model_name=$s
+     ultra python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn visdrone train.root=$ROOT model_name=$s
+     ultra python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn visdrone train.root=$ROOT model_name=$s
    done
    ```
 
@@ -149,8 +149,8 @@ TensorRT needs an NVIDIA GPU. The accuracy metrics can be checked on CPU from tr
 
 ```bash
 uv run dfine bench -cd paper_assets/presets -cn taco train.root=$ROOT model_name=s train.device=cpu 'bench.formats=[torch]'
-$ULTRA python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn taco train.root=$ROOT model_name=s \
+ultra python -m paper_assets.src.bench_yolo -cd paper_assets/presets -cn taco train.root=$ROOT model_name=s \
     train.device=cpu +yolo_weights=$ROOT/runs/segment/s/weights/best.pt
-$ULTRA python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn taco train.root=$ROOT model_name=s \
+ultra python -m paper_assets.src.compute_coco_ap -cd paper_assets/presets -cn taco train.root=$ROOT model_name=s \
     train.device=cpu +dfine_weights=<run dir>/model.pt +yolo_weights=$ROOT/runs/segment/s/weights/best.pt
 ```

@@ -117,5 +117,9 @@ def test_grid_sample_export_matches_eager_in_openvino(tmp_path):
     assert "GridSample" in {n.op_type for n in program.model_proto.graph.node}
     program.save(tmp_path / "core.onnx")
 
-    got = ov.Core().compile_model(str(tmp_path / "core.onnx"), "CPU")([t.numpy() for t in inputs])
+    # f32 as in ov_model.py: ARM CPUs default to f16 inference
+    compiled = ov.Core().compile_model(
+        str(tmp_path / "core.onnx"), "CPU", {"INFERENCE_PRECISION_HINT": "f32"}
+    )
+    got = compiled([t.numpy() for t in inputs])
     torch.testing.assert_close(torch.from_numpy(got[0]), Core()(*inputs), atol=1e-5, rtol=1e-5)

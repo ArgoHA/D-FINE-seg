@@ -17,7 +17,7 @@ Full logs are in git history (`git log -- experiments/lab_notebook.md`, removed 
 ## Semantic segmentation (Cityscapes, S @640, COCO seg init)
 - Dense-mask mosaic (affine window-crop, 0.5) was the big win. S reaches 0.728 mIoU at 2.0 ms TRT
   fp16 after 75 epochs.
-- Rejected: bilinear logits upsample before argmax (+0.004 mIoU for about 20% more latency) and six
+- Rejected: bilinear logits upsample before argmax (M@640: +0.004 mIoU for about 20% more TRT end-to-end latency) and six
   TRT engine-side latency experiments. The sem_seg TRT path is at the hardware floor: resize is
   memcpy-bound, H2D is PCIe-bound and the head conv runs at 96% of fp16 peak.
 - The gap to EfficientNet-B5 was in the recipe and regularization, not in resolution.

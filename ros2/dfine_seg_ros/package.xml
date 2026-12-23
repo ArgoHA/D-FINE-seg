@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dfine_seg_ros</name>
-  <version>0.9.2</version>
+  <version>0.9.3</version>
   <description>
     D-FINE-seg on a V4L2 camera, zero-copy: detection, instance segmentation, semantic
     segmentation and keypoints with TensorRT (libdfine_seg), one or more models per node, published
