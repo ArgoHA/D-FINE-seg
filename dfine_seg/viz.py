@@ -89,12 +89,13 @@ class Visualizer:
             self._palette = sem_seg_palette(self.n_classes)
         return self._palette
 
-    def __call__(self, img: np.ndarray, results: dict, **kwargs) -> np.ndarray:
+    def __call__(self, img: np.ndarray, results: dict, legend: bool = True, **kwargs) -> np.ndarray:
         """Draw whatever the wrapper returned: boxes/masks, or a palette overlay for sem_seg.
 
         Args:
             img: BGR, HWC, uint8 - 3 channels (slice a 4-channel `.npy` stack yourself).
             results: one image's result dict, i.e. `model(img)[0]`.
+            legend: sem_seg only - key the classes in the frame (`minimize=True` hides it too).
             kwargs: forwarded to `draw` (`alpha`, `minimize`) / `overlay_sem_seg` (`alpha`).
         """
         if isinstance(results, (list, tuple)):
@@ -107,10 +108,13 @@ class Visualizer:
             label_map = results["sem_seg"]
             if isinstance(label_map, torch.Tensor):
                 label_map = label_map.cpu().numpy()
-            kwargs.pop("minimize", None)  # a dense overlay draws no text to hide
-            return overlay_sem_seg(
+            legend = legend and not kwargs.pop("minimize", False)  # the legend is its only text
+            out = overlay_sem_seg(
                 img, label_map, self.palette, ignore_index=self.ignore_index, **kwargs
             )
+            if legend:
+                self._draw_legend(out, label_map)
+            return out
         return self.draw(img, results, **kwargs)
 
     def draw(
@@ -245,6 +249,42 @@ class Visualizer:
         lum = 0.299 * bg_color[2] + 0.587 * bg_color[1] + 0.114 * bg_color[0]
         txt_col = (0, 0, 0) if lum > 140 else (255, 255, 255)
         cv2.putText(img, text, (x + pad, text_y), font, font_scale, txt_col, font_thick)
+
+    def _draw_legend(self, img: np.ndarray, label_map: np.ndarray, min_share: float = 2e-4):
+        """Key the classes in *label_map* onto *img* in place: top-left, in class-id order.
+        Classes under *min_share* of the pixels are mostly argmax speckle, so they are left out.
+        Position and sizes come from the image size and all class names, never from the frame,
+        so in a video the panel holds still and only gains or loses rows."""
+        sample = label_map[::4, ::4]  # rough shares suffice; a full count costs ~6 ms at 2 MP
+        counts = np.bincount(sample.ravel(), minlength=self.n_classes)[: self.n_classes]
+        keep = counts > min_share * sample.size
+        ids = [i for i in np.flatnonzero(keep) if i != self.ignore_index]
+        if not ids:
+            return
+        h, w = img.shape[:2]
+        font, scale = cv2.FONT_HERSHEY_SIMPLEX, max(0.45, max(h, w) / 2400)
+        thick, ink = max(1, int(scale * 2.5)), (240, 240, 240)
+        names = [self.class_names.get(i, str(i)) for i in range(self.n_classes)]
+        text_w = max(cv2.getTextSize(n, font, scale, thick)[0][0] for n in names)
+        th = round(22 * scale)  # cap height of the font = swatch side
+        pad, gap, step = th, th // 2, round(th * 1.65)  # panel padding, swatch-name gap, row pitch
+        col_w = th + gap + text_w + pad
+        per_col = max(1, (h * 2 // 3 - 2 * pad - th) // step + 1)  # panel <= 2/3 of the height
+        n_cols, n_rows = -(-len(ids) // per_col), min(len(ids), per_col)
+        pw, ph = pad + n_cols * col_w, 2 * pad + (n_rows - 1) * step + th
+
+        # Rounded panel: OpenCV's thick rectangle outline has round joins.
+        roi, r = img[pad : pad + ph, pad : pad + pw], pad // 2
+        mask = np.zeros(roi.shape[:2], np.uint8)
+        cv2.rectangle(mask, (r, r), (pw - 1 - r, ph - 1 - r), 255, -1)
+        cv2.rectangle(mask, (r, r), (pw - 1 - r, ph - 1 - r), 255, 2 * r, cv2.LINE_AA)
+        a = mask[..., None] * np.float32(0.72 / 255)  # float32: float64 triples the cost
+        roi[:] = roi * (1 - a) + 18 * a  # near-black, 72% opaque
+        for k, i in enumerate(ids):
+            x, y = 2 * pad + k // per_col * col_w, 2 * pad + k % per_col * step
+            cv2.rectangle(img, (x, y), (x + th, y + th), self.colors[i], -1, cv2.LINE_AA)
+            cv2.rectangle(img, (x, y), (x + th, y + th), (225, 225, 225), 1, cv2.LINE_AA)
+            cv2.putText(img, names[i], (x + th + gap, y + th), font, scale, ink, thick, cv2.LINE_AA)
 
     @staticmethod
     def _draw_mask(

@@ -16,7 +16,7 @@ from dfine_seg.dl.utils import (
     kpts_meta,
     tiling_meta,
 )
-from dfine_seg.viz import Visualizer, overlay_sem_seg, sem_seg_palette
+from dfine_seg.viz import Visualizer
 from dfine_seg.infer.byte_track import ByteTrack, Detection
 from dfine_seg.infer.tiler import Tiler
 from dfine_seg.infer.torch_model import TorchModel
@@ -171,7 +171,7 @@ def run_images(torch_model, folder_path, output_path, label_to_name, to_crop, pa
 
 def run_images_sem_seg(torch_model, folder_path, output_path, label_to_name):
     """Overlay + raw label-map PNG per image; crops/YOLO txt are box-based -> skipped."""
-    palette = sem_seg_palette(len(label_to_name))
+    visualizer = Visualizer(n_classes=len(label_to_name), class_names=label_to_name)
     (output_path / "images").mkdir(parents=True, exist_ok=True)
     (output_path / "labels").mkdir(parents=True, exist_ok=True)
     labels = set()
@@ -186,7 +186,7 @@ def run_images_sem_seg(torch_model, folder_path, output_path, label_to_name):
         vis_img = _display_image(img, is_npy)
         cv2.imwrite(
             str(output_path / "images" / f"{img_path.stem}.jpg"),
-            overlay_sem_seg(vis_img, label_map, palette),
+            visualizer(vis_img, {"sem_seg": label_map}),
         )
         cv2.imwrite(str(output_path / "labels" / f"{img_path.stem}.png"), label_map)
         labels.update(np.unique(label_map).tolist())
@@ -196,7 +196,7 @@ def run_images_sem_seg(torch_model, folder_path, output_path, label_to_name):
 
 def run_videos_sem_seg(torch_model, folder_path, output_path, label_to_name):
     """Per-frame overlay written to <stem>_sem_seg.mp4; tracking is box-based -> skipped."""
-    palette = sem_seg_palette(len(label_to_name))
+    visualizer = Visualizer(n_classes=len(label_to_name), class_names=label_to_name)
     output_path.mkdir(parents=True, exist_ok=True)
     for video_path in _files(folder_path, VIDEO_EXTS):
         vid = cv2.VideoCapture(str(video_path))
@@ -216,7 +216,7 @@ def run_videos_sem_seg(torch_model, folder_path, output_path, label_to_name):
         success, frame = vid.read()
         while success:
             label_map = torch_model(frame)[0]["sem_seg"].cpu().numpy()
-            out_vid.write(overlay_sem_seg(frame, label_map, palette))
+            out_vid.write(visualizer(frame, {"sem_seg": label_map}))
             pbar.update(1)
             success, frame = vid.read()
         pbar.close()

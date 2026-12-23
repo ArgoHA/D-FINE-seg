@@ -32,6 +32,7 @@ from dfine_seg.model.dfine import build_loss, build_model
 from dfine_seg.model.dfine_criterion import DFINECriterion
 from dfine_seg.model.kpts import COCO_SIGMAS, DEFAULT_SIGMA, kpt_oks, resolve_sigmas
 from dfine_seg.model.matcher import HungarianMatcher
+from tests.unit.test_inverted_boxes import infer_attr
 
 COCO_FLIP_IDX = [0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15]
 H, W = 200, 300
@@ -579,6 +580,35 @@ def test_keypoints_rescale_like_boxes(keep_ratio):
     orig = torch.tensor([[480.0, 640.0]])
     b = process_boxes(boxes, (640, 640), orig, keep_ratio, "cpu")
     k = process_kpts(corner, (640, 640), orig, keep_ratio)
+    torch.testing.assert_close(k[0, 0, 0, :2], b[0, 0, :2].float())
+
+
+# Raw-head wrappers get normalized cxcywh boxes and points; fused graphs return input pixels.
+KPT_WRAPPERS = {
+    "torch": ("torch_model", "TorchModel", True),
+    "torch_compile": ("torch_compile_model", "TorchCompileModel", True),
+    "openvino": ("ov_model", "OVModel", True),
+    "onnx": ("onnx_model", "ONNXModel", False),
+    "tensorrt": ("trt_model", "TRTModel", False),
+    "coreml": ("coreml_model", "CoreMLModel", False),
+}
+
+
+@pytest.mark.parametrize("keep_ratio", [False, True])
+@pytest.mark.parametrize("backend", KPT_WRAPPERS)
+def test_wrapper_keypoints_rescale_like_boxes(backend, keep_ratio):
+    """Each wrapper's own copy: a point on a box corner lands on the rescaled box corner."""
+    module, cls_name, raw = KPT_WRAPPERS[backend]
+    cls = infer_attr(module, cls_name)
+    proc, orig = [(640, 640)], [(480, 640)]
+    if raw:
+        boxes = torch.tensor([[[0.5, 0.4, 0.2, 0.3]]])
+        b = cls.process_boxes(boxes, proc, orig, keep_ratio)
+        k = cls.process_kpts(torch.tensor([[[[0.4, 0.25, 1.0, 1.0]]]]), proc, orig, keep_ratio)
+    else:  # the same box and corner in input pixels
+        boxes = torch.tensor([[[256.0, 160.0, 384.0, 352.0]]])
+        b = cls.rescale_boxes(boxes, proc, orig, keep_ratio)
+        k = cls.rescale_kpts(torch.tensor([[[[256.0, 160.0, 1.0, 1.0]]]]), proc, orig, keep_ratio)
     torch.testing.assert_close(k[0, 0, 0, :2], b[0, 0, :2].float())
 
 

@@ -3,7 +3,9 @@
 import pytest
 import torch
 
-from dfine_seg.infer.torch_model import cleanup_masks, filter_preds
+from tests.unit.test_inverted_boxes import INFER_MODULES, infer_attr
+
+FILTER_MODULES = ["torch_model", "torch_compile_model"]  # the torch-postprocess wrappers
 
 
 def _pred(scores, labels, boxes):
@@ -14,7 +16,9 @@ def _pred(scores, labels, boxes):
     }
 
 
-def test_filter_preds_per_class_threshold():
+@pytest.mark.parametrize("module", FILTER_MODULES)
+def test_filter_preds_per_class_threshold(module):
+    filter_preds = infer_attr(module, "filter_preds")
     # threshold[0] = 0.5, threshold[1] = 0.8
     preds = [
         _pred(
@@ -28,14 +32,18 @@ def test_filter_preds_per_class_threshold():
     assert out[0]["labels"].tolist() == [0, 1]
 
 
-def test_filter_preds_drops_everything_under_threshold():
+@pytest.mark.parametrize("module", FILTER_MODULES)
+def test_filter_preds_drops_everything_under_threshold(module):
+    filter_preds = infer_attr(module, "filter_preds")
     preds = [_pred(scores=[0.1, 0.2], labels=[0, 0], boxes=[[0, 0, 1, 1]] * 2)]
     out = filter_preds(preds, conf_threshs=[0.99])
     assert out[0]["scores"].numel() == 0
     assert out[0]["boxes"].numel() == 0
 
 
-def test_cleanup_masks_zeros_outside_box():
+@pytest.mark.parametrize("module", INFER_MODULES)
+def test_cleanup_masks_zeros_outside_box(module):
+    cleanup_masks = infer_attr(module, "cleanup_masks")
     masks = torch.ones((1, 10, 10), dtype=torch.float32)
     boxes = torch.tensor([[2, 3, 7, 8]], dtype=torch.float32)
     out = cleanup_masks(masks, boxes)
@@ -47,7 +55,9 @@ def test_cleanup_masks_zeros_outside_box():
     assert out.sum().item() == 25.0
 
 
-def test_cleanup_masks_no_overlap_zeros_all():
+@pytest.mark.parametrize("module", INFER_MODULES)
+def test_cleanup_masks_no_overlap_zeros_all(module):
+    cleanup_masks = infer_attr(module, "cleanup_masks")
     masks = torch.ones((1, 5, 5))
     boxes = torch.tensor([[10, 10, 20, 20]], dtype=torch.float32)
     out = cleanup_masks(masks, boxes)

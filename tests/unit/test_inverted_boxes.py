@@ -27,6 +27,23 @@ GRAPH_BOXES = [
 ]
 VALID_BOX = [25.6, 25.6, 38.4, 38.4]
 
+# Each inference wrapper keeps its own copy of the shared pre/postprocess helpers (users copy
+# one file into their app), so helper tests run every copy.
+INFER_MODULES = [
+    "torch_model",
+    "torch_compile_model",
+    "onnx_model",
+    "ov_model",
+    "trt_model",
+    "coreml_model",
+    "litert_model",
+]
+
+
+def infer_attr(module, name):
+    """`name` from dfine_seg.infer.<module>; skipped when that backend is not installed."""
+    return getattr(pytest.importorskip(f"dfine_seg.infer.{module}"), name)
+
 
 def _wrapper(module, cls_name, **attrs):
     cls = getattr(pytest.importorskip(module), cls_name)

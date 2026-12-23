@@ -10,7 +10,7 @@ import pytest
 import torch
 
 from dfine_seg import Visualizer
-from dfine_seg.viz import classes_from_model
+from dfine_seg.viz import classes_from_model, overlay_sem_seg
 
 
 class _Wrapper:
@@ -118,7 +118,7 @@ def test_sem_seg_dispatch_leaves_ignore_pixels_alone():
     img = _img()
     label_map = np.full((64, 64), 255, dtype=np.uint8)  # ignore_index
     label_map[:32] = 1
-    out = Visualizer(3)(img, {"sem_seg": torch.from_numpy(label_map)})
+    out = Visualizer(3)(img, {"sem_seg": torch.from_numpy(label_map)}, legend=False)
     assert not np.array_equal(out[:32], img[:32])
     assert np.array_equal(out[32:], img[32:])
 
@@ -126,6 +126,37 @@ def test_sem_seg_dispatch_leaves_ignore_pixels_alone():
 def test_palette_is_built_once():
     vis = Visualizer(3)
     assert vis.palette is vis.palette and vis.palette.shape == (256, 3)
+
+
+def _sem_seg_map(h=360, w=640):
+    label_map = np.zeros((h, w), dtype=np.uint8)
+    label_map[:, w // 2 :] = 2
+    return label_map
+
+
+def test_sem_seg_legend_is_drawn_top_left():
+    img, vis, label_map = _img(360, 640), Visualizer(3), _sem_seg_map()
+    plain = overlay_sem_seg(img, label_map, vis.palette)
+    out = vis(img, {"sem_seg": torch.from_numpy(label_map)})
+    changed = np.argwhere((out != plain).any(-1))
+    assert len(changed) and changed.max(0).tolist() < [360 * 2 // 3, 640 // 3]  # a corner key
+    assert np.array_equal(vis(img, {"sem_seg": label_map}, legend=False), plain)
+    assert np.array_equal(vis(img, {"sem_seg": label_map}, minimize=True), plain)
+
+
+def test_sem_seg_legend_skips_speckle():
+    vis, label_map = Visualizer(3), _sem_seg_map()
+    speckled = label_map.copy()
+    speckled[200, 200] = 1  # one pixel of class 1: noise, not a class worth a legend row
+    out = vis(_img(360, 640), {"sem_seg": speckled})
+    assert np.array_equal(out[:150, :150], vis(_img(360, 640), {"sem_seg": label_map})[:150, :150])
+
+
+@pytest.mark.parametrize("fill", [255, 1])  # all ignore: nothing to key; one class: one row
+def test_sem_seg_legend_edge_maps(fill):
+    img, vis = _img(360, 640), Visualizer(3)
+    res = {"sem_seg": np.full((360, 640), fill, dtype=np.uint8)}
+    assert np.array_equal(vis(img, res), vis(img, res, legend=False)) == (fill == 255)
 
 
 # ── guards ──────────────────────────────────────────────────────────────

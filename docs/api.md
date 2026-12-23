@@ -126,7 +126,7 @@ out = model(read_image(Image.open("image.jpg")), bgr=False)[0]
 ```python
 Visualizer(model=None, *, n_classes=None, class_names=None, ignore_index=255, skeleton=None,
            kpt_conf_thresh=None, kpt_visible_thresh=None)
-visualizer(img, result, alpha=0.6, minimize=False) -> np.ndarray
+visualizer(img, result, legend=True, alpha=0.6, minimize=False) -> np.ndarray
 ```
 
 One drawing entry point for every task: boxes, masks, keypoints, or a color overlay for `sem_seg`.
@@ -136,7 +136,7 @@ One drawing entry point for every task: boxes, masks, keypoints, or a color over
 - `ignore_index`: `sem_seg` pixels with this id stay undrawn.
 - `skeleton`, `kpt_conf_thresh`, `kpt_visible_thresh`: keypoint drawing. A `.pt` provides them. Defaults: no skeleton, 0.5, 0.5.
 
-The call takes `img` as 3-channel BGR HWC uint8 and `result` as one image's dict (`model(img)[0]`, not the list). `alpha` is the overlay opacity. `minimize=True` draws boxes and masks without text. It returns an annotated copy. Masks may be on any device.
+The call takes `img` as 3-channel BGR HWC uint8 and `result` as one image's dict (`model(img)[0]`, not the list). `alpha` is the overlay opacity. `minimize=True` draws boxes and masks without text. For `sem_seg`, `legend` adds a top-left key of the classes in the frame, in class-id order; classes covering under 0.02% of the pixels are left out as noise. `legend=False` or `minimize=True` drops it. It returns an annotated copy. Masks may be on any device.
 
 For 4-channel models, draw on the RGB part converted to BGR:
 

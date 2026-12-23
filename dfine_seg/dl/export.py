@@ -678,6 +678,27 @@ def _cosine(ref, out) -> float:
     return float(a @ b / denom)
 
 
+def _max_abs_diff(ref, out) -> float:
+    """Largest gap between the sorted values of two tensors. Cosine is blind to a uniform
+    rescale of positive scores; this is not."""
+    a, b = np.sort(_to_np(ref).reshape(-1)), np.sort(_to_np(out).reshape(-1))
+    return float(np.abs(a - b).max()) if a.shape == b.shape and a.size else float("nan")
+
+
+def _box_iou_matched(ref, labels, boxes) -> float:
+    """Mean IoU of each confident (>= 0.5) torch box with its best same-label box among all of
+    the backend's outputs, robust to near-tied rank swaps; NaN without a confident box.
+    ref: torch (labels, boxes, scores) on CPU, batch of one."""
+    from torchvision.ops import box_iou
+
+    keep = ref[2][0] >= 0.5
+    if not keep.any():
+        return float("nan")
+    iou = box_iou(ref[1][0][keep].float(), torch.from_numpy(_to_np(boxes)[0]))
+    same = ref[0][0][keep, None].float() == torch.from_numpy(_to_np(labels)[0])[None]
+    return float((iou * same).max(1).values.mean())
+
+
 @dataclass(frozen=True)
 class _Parity:
     """What the parity checks need to know about one export."""
@@ -805,36 +826,41 @@ def _parity_report(rows, low, metric_names: list[str], models_path: Path) -> Non
 
 
 def run_parity(p: _Parity, raw_model, model, x_test) -> None:
-    """Compare each exported backend's detection scores against torch on one input.
+    """Compare each exported backend's detections against torch on one input.
 
-    Scores (sorted top-K confidences) are the reorder-stable, end-to-end signal: they
-    flow through the whole network, so any silent export drift moves them. Per-query
-    boxes/logits/masks are dominated by background queries that never clear conf
-    filtering, so comparing them is just noise - bench covers surviving-box geometry.
+    Scores (sorted top-K confidences) are the reorder-stable, end-to-end signal: they flow
+    through the whole network, so any silent export drift moves them (cosine and largest gap).
+    Fused graphs also return boxes: each confident torch box is matched to its best same-label
+    box (box_iou), which catches box and label errors that leave the scores intact. Raw-head
+    backends (OpenVINO, LiteRT) get the score checks only; bench covers masks and keypoints.
     """
     x1, x_np = _parity_input(p, raw_model, x_test)
     with torch.no_grad():
-        ref = model(x1)[2]  # [1, K] sorted top-K confidences from the fused torch postproc
+        ref = [t.cpu() for t in model(x1)]  # fused torch postproc: (labels, boxes, scores, ...)
 
     n_queries = base_cfg["DFINETransformer"]["num_queries"]
     rows, low = [], []
 
-    def add(name, is_int8, scores):
-        cos = _cosine(ref, scores)
-        rows.append([name, round(cos, 6)])
-        if not cos >= (0.90 if is_int8 else 0.99):
-            low.append(f"{name} cos={cos:.4f}")
+    def add(name, is_int8, outs):
+        scores, labels_boxes = outs
+        cos, diff = _cosine(ref[2], scores), _max_abs_diff(ref[2], scores)
+        iou = _box_iou_matched(ref, *labels_boxes) if labels_boxes else float("nan")
+        rows.append([name, round(cos, 6), round(diff, 4), round(iou, 4) if iou == iou else None])
+        ok_cos = cos >= (0.90 if is_int8 else 0.99)
+        ok_diff = diff <= (0.25 if is_int8 else 0.1)  # healthy fp32/fp16 tail: <= 0.035
+        if not (ok_cos and ok_diff) or iou < (0.85 if is_int8 else 0.95):
+            low.append(f"{name} cos={cos:.4f} max_diff={diff:.4f} box_iou={iou:.4f}")
 
     def extract(key, outs):
         if key in ("openvino", "litert"):
             # raw backends emit per-query logits; pick by shape (TFLite reorders outputs)
             logits = next(np.asarray(o) for o in outs if np.ndim(o) == 3 and np.shape(o)[-1] != 4)
             flat = torch.sigmoid(torch.from_numpy(logits)).flatten(1)
-            return torch.topk(flat, min(n_queries, flat.shape[1]), dim=-1).values
-        return outs[2]  # fused: scores at index 2
+            return torch.topk(flat, min(n_queries, flat.shape[1]), dim=-1).values, None
+        return outs[2], outs[:2]  # fused: labels, boxes, scores
 
     _run_parity_backends(p, x1, x_np, add, extract)
-    _parity_report(rows, low, ["scores_cosine"], p.out.parent)
+    _parity_report(rows, low, ["scores_cosine", "scores_max_diff", "box_iou"], p.out.parent)
 
 
 def _sem_seg_outputs(outs) -> list[np.ndarray]:
@@ -887,7 +913,6 @@ def run_dynamic_size_parity(p: _Parity, raw_model, model, x_test) -> None:
     if not (p.dynamic_input and "onnx" in p.formats):
         return
     import onnxruntime as ort
-    from torchvision.ops import box_iou
 
     onnx_path = p.out.with_suffix(".onnx")
     if not onnx_path.exists():
@@ -919,13 +944,9 @@ def run_dynamic_size_parity(p: _Parity, raw_model, model, x_test) -> None:
         ref = [t.cpu() for t in ref]  # (labels, boxes, scores[, masks])
         ref_scores = torch.sort(ref[2].flatten()).values.numpy()
         metrics = {"scores_cosine": _cosine(ref_scores, np.sort(outs[2].flatten()))}
-        # Scores alone miss a baked box scale. Match each confident torch box to its best
-        # same-label ONNX box over all queries, which is robust to near-tied rank swaps.
-        keep = ref[2][0] >= 0.5  # the confident torch boxes
-        if keep.any():
-            iou = box_iou(ref[1][0][keep], torch.from_numpy(outs[1][0]))
-            same = ref[0][0][keep][:, None] == torch.from_numpy(outs[0][0])[None]
-            metrics["box_iou"] = float((iou * same).max(1).values.mean())
+        iou = _box_iou_matched(ref, outs[0], outs[1])  # scores alone miss a baked box scale
+        if iou == iou:
+            metrics["box_iou"] = iou
 
     msg = f"Dynamic size parity at {h2}x{w2}: " + ", ".join(
         f"{k}={v:.4f}" for k, v in metrics.items()
