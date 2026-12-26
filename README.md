@@ -31,7 +31,7 @@
 
 ---
 
-D-FINE-seg is a framework for real-time **object detection**, **keypoint estimation**, **instance** and **semantic segmentation** - one codebase, one config flag (`task: detect | segment | sem_seg | kpts`), five model sizes (N -> X).
+D-FINE-seg is an **Apache-2.0 alternative to Ultralytics YOLO**: a framework for real-time **object detection**, **keypoint estimation**, **instance** and **semantic segmentation** - one codebase, one config flag (`task: detect | segment | sem_seg | kpts`), five model sizes (N -> X).
 
 **Why "seg"?** The project started in 2025 as segmentation heads for D-FINE and grew into a full framework: D-FINE-seg now names both the framework and its models for all four tasks. The detection core follows the [D-FINE paper](https://github.com/Peterande/D-FINE); the segmentation and keypoint heads, training, export and inference are implemented from scratch.
 
