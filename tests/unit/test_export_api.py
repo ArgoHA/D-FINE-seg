@@ -344,3 +344,25 @@ def test_openvino_ir_samples_with_grid_sample(tmp_path):
     assert "GridSample" in ir_ops and "GatherND" not in ir_ops
     onnx_ops = {n.op_type for n in onnx.load(paths["onnx"]).graph.node}
     assert "GridSample" not in onnx_ops and "GatherND" in onnx_ops
+
+
+def test_onnx_keeps_the_zero_pad_in_front_of_maxpool(tmp_path):
+    """onnxsim and ONNX Runtime (Pad_Fusion) fold Pad(0) into MaxPool, whose own padding is -inf: the
+    stem's border then differs from torch wherever its input is negative."""
+    ort = pytest.importorskip("onnxruntime")
+    pytest.importorskip("onnxscript")
+    from dfine_seg.dl.export import export_to_onnx
+    from dfine_seg.model.arch.hgnetv2 import StemBlock
+
+    torch.manual_seed(0)
+    stem = StemBlock(3, 8, 8, use_lab=True).eval()
+    torch.nn.init.constant_(stem.stem1.lab.bias, -1.0)
+    x = torch.rand(1, 3, 32, 32)
+    with torch.no_grad():
+        path = export_to_onnx(stem, tmp_path / "stem.pt", x, 1, False, False, "input", ["out"])
+        ref = stem(x)
+    sess = ort.InferenceSession(
+        str(path), providers=["CPUExecutionProvider"], disabled_optimizers=["Pad_Fusion"]
+    )
+    out = torch.from_numpy(sess.run(None, {"input": x.numpy()})[0])
+    assert (out - ref).abs().max() < 1e-4

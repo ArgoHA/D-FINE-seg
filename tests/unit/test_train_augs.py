@@ -16,6 +16,7 @@ from omegaconf import OmegaConf
 
 from dfine_seg.dl.dataset import CustomDataset, Loader, multiscale_size
 from dfine_seg.dl.train import close_augs
+from dfine_seg.dl.utils import seed_worker
 
 H, W = 60, 80
 BOXES = {"a": (10, 10, 30, 40), "b": (40, 20, 70, 50)}  # abs xyxy, one object per image
@@ -87,6 +88,22 @@ def _draw(ds, n=6, seed=0):
     for t in (ds.transform, ds.mosaic_transform):  # albumentations has its own RNG
         t.set_random_seed(seed)
     return [ds[i % len(ds)] for i in range(n)]
+
+
+def test_workers_draw_different_augs_and_follow_the_seed(root):
+    ds = _dataset(root, _cfg(root), names=("a.jpg",) * 32)
+
+    def flips(seed):
+        torch.manual_seed(seed)
+        loader = torch.utils.data.DataLoader(
+            ds, num_workers=2, worker_init_fn=seed_worker, collate_fn=lambda b: b[0][2][0, 0].item()
+        )
+        return [round(x, 3) for x in loader]
+
+    first = flips(0)
+    assert len(set(first)) == 2  # flipped and not flipped
+    assert first[::2] != first[1::2]  # worker 0 vs worker 1
+    assert first == flips(0) and first != flips(1)
 
 
 # ── off = unchanged ──────────────────────────────────────────────────────

@@ -48,6 +48,12 @@ def seed_worker(worker_id):  # noqa
     worker_seed = torch.initial_seed() % 2**32
     np.random.seed(worker_seed)
     random.seed(worker_seed)
+    # albumentations keeps its own random state: forked workers would all share one unseeded copy
+    dataset = torch.utils.data.get_worker_info().dataset
+    rngs = np.random.default_rng(worker_seed), random.Random(worker_seed)
+    for name in ("transform", "mosaic_transform"):
+        if pipeline := getattr(dataset, name, None):
+            pipeline.set_random_state(*rngs)
 
 
 def wandb_logger(loss, metrics: Dict[str, float], epoch, mode: str) -> None:
@@ -1076,9 +1082,12 @@ class LetterboxRect(DualTransform):
     ):
         needs_resize = mask.shape[1] != new_w or mask.shape[0] != new_h
         if self.dense_mask:
-            # dense label map: NEAREST keeps integer class ids intact, pad with mask_fill
+            # dense label map: NEAREST keeps integer class ids intact, pad with mask_fill.
+            # _EXACT samples pixel centers like the image's LINEAR (plain NEAREST shifts labels)
             if needs_resize:
-                mask = cv2.resize(mask, (int(new_w), int(new_h)), interpolation=cv2.INTER_NEAREST)
+                mask = cv2.resize(
+                    mask, (int(new_w), int(new_h)), interpolation=cv2.INTER_NEAREST_EXACT
+                )
             pad_value = self.mask_fill
         else:
             # binary mask: LINEAR for smooth edges, then re-threshold (NEAREST -> ladder edges!)

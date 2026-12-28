@@ -110,6 +110,10 @@ __global__ void k_draw_boxes(Nv12View f, const DfineSegDets* d, float sx, float 
 __device__ __forceinline__ int nearest_index(int dst, float scale, int n) {
   return min((int)floorf(dst * scale), n - 1);
 }
+// torch nearest-exact (pixel centers), as the wrappers resize sem_seg label maps.
+__device__ __forceinline__ int nearest_exact_index(int dst, float scale, int n) {
+  return min((int)floorf((dst + 0.5f) * scale), n - 1);
+}
 
 // One thread per mask pixel; boxes (scaled into mask space) and mask indices staged in shared
 // memory. The fp16 round trips mirror process_masks: masks.half(), float accumulation, half
@@ -204,7 +208,8 @@ struct SemSampler {
   const uint8_t* pal;
   float alpha;
   __device__ bool operator()(int x, int y, float& a, float& py, float& pu, float& pv) const {
-    const int l = map[nearest_index(y, (float)ih / fh, ih) * iw + nearest_index(x, (float)iw / fw, iw)];
+    const int l = map[nearest_exact_index(y, (float)ih / fh, ih) * iw +
+                      nearest_exact_index(x, (float)iw / fw, iw)];
     if (l == 255) return false;  // ignore, or a class --labels left out
     a = alpha;
     if (l >= 0 && l < nc) { py = pal[l * 3]; pu = pal[l * 3 + 1]; pv = pal[l * 3 + 2]; }

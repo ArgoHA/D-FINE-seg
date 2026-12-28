@@ -294,9 +294,9 @@ class Annotator:
         Void pixels keep the original image, so unlabelled regions stay readable.
         """
         if label_map.shape[-2:] != (h, w):
-            label_map = F.interpolate(label_map[None, None].float(), size=(h, w), mode="nearest")[
-                0, 0
-            ].to(torch.uint8)
+            label_map = F.interpolate(
+                label_map[None, None].float(), size=(h, w), mode="nearest-exact"
+            )[0, 0].to(torch.uint8)
         col = self._sem_pal[label_map.long()].permute(2, 0, 1)  # [3, h, w]
         blended = (
             (frame.float() * (1 - SEM_SEG_ALPHA) + col.float() * SEM_SEG_ALPHA)

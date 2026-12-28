@@ -39,6 +39,10 @@ from dfine_seg.model.dist_utils import is_main_process
 from dfine_seg.model.kpts import BOX_AREA_FACTOR
 from dfine_seg.viz import draw_kpts, overlay_sem_seg, sem_seg_palette
 
+# Label-map resizes sample pixel centers, like the image's INTER_LINEAR. Plain INTER_NEAREST takes
+# the top-left pixel and shifts the labels by up to half an input pixel.
+MASK_RESIZE = cv2.INTER_NEAREST_EXACT
+
 
 def read_image_hwc(path) -> Optional[np.ndarray]:
     """Load an image as an HWC uint8 array.
@@ -1032,7 +1036,14 @@ class SemSegDataset(Dataset):
                 )
             ]
         else:
-            resize = [A.Resize(self.target_h, self.target_w, interpolation=cv2.INTER_LINEAR)]
+            resize = [
+                A.Resize(
+                    self.target_h,
+                    self.target_w,
+                    interpolation=cv2.INTER_LINEAR,
+                    mask_interpolation=MASK_RESIZE,
+                )
+            ]
         norm = [A.Normalize(mean=self.norm[0], std=self.norm[1]), ToTensorV2()]
 
         if self.mode == "train":
@@ -1070,7 +1081,9 @@ class SemSegDataset(Dataset):
             if jitter:
                 lo, hi = float(jitter[0]), float(jitter[1])
                 post_resize = [
-                    A.RandomScale(scale_limit=(lo - 1.0, hi - 1.0), p=1.0),
+                    A.RandomScale(
+                        scale_limit=(lo - 1.0, hi - 1.0), mask_interpolation=MASK_RESIZE, p=1.0
+                    ),
                     A.PadIfNeeded(
                         min_height=self.target_h,
                         min_width=self.target_w,
@@ -1081,16 +1094,12 @@ class SemSegDataset(Dataset):
                     ),
                     A.RandomCrop(self.target_h, self.target_w),
                 ]
-            self.transform = A.Compose(
-                augs + resize + post_resize + norm, mask_interpolation=cv2.INTER_NEAREST
-            )
+            self.transform = A.Compose(augs + resize + post_resize + norm)
             # mosaic already emits a target-size affine crop -> augs + resize (snaps any aug size
             # drift back to target, e.g. Affine fit_output) + norm; skips scale_jitter (affine's job)
-            self.mosaic_transform = A.Compose(
-                augs + resize + norm, mask_interpolation=cv2.INTER_NEAREST
-            )
+            self.mosaic_transform = A.Compose(augs + resize + norm)
         elif self.mode in ["val", "test", "bench"]:
-            self.transform = A.Compose(resize + norm, mask_interpolation=cv2.INTER_NEAREST)
+            self.transform = A.Compose(resize + norm)
         else:
             raise ValueError(
                 f"Unknown mode: {self.mode}, choose from ['train', 'val', 'test', 'bench']"
@@ -1167,7 +1176,7 @@ class SemSegDataset(Dataset):
                 return None
             img, mask = r
             img = cv2.resize(img, (W, H), interpolation=cv2.INTER_LINEAR)
-            mask = cv2.resize(mask, (W, H), interpolation=cv2.INTER_NEAREST)
+            mask = cv2.resize(mask, (W, H), interpolation=MASK_RESIZE)
             (lx1, ly1, lx2, ly2), (sx1, sy1, sx2, sy2) = get_mosaic_coordinate(
                 i, xc, yc, W, H, H, W
             )

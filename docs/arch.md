@@ -63,7 +63,7 @@ Used by `detect`, `segment` and `kpts`.
 - The same MaskDecoder fuses P3-P5 to 1/4 resolution. Its weights can load from the `segment` checkpoints (`dfine init --task sem_seg` sets that init); from the default detection weights it starts random.
 - Neck: two 3x3 conv + GN + ReLU (128 channels), dropout, then a 1x1 classifier gives class logits at 1/4, bilinearly upsampled x4 to the input size.
 - Training: cross-entropy + multi-class dice, plus a train-only auxiliary classifier on the stride-8 PAN feature (CE, weight 0.4).
-- Inference: argmax at input resolution, then a nearest-neighbor resize of the label map to the original image. Exported graphs end in that argmax and output an int32 label map.
+- Inference: argmax at input resolution, then a nearest-neighbor resize (sampled at pixel centers) of the label map to the original image. Exported graphs end in that argmax and output an int32 label map.
 - Decoder 2.1M parameters; S totals 8.0M (vs 10.3M for detection).
 
 ## Keypoints (`task: kpts`)

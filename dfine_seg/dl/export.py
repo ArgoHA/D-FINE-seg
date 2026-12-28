@@ -334,7 +334,9 @@ def export_to_onnx(
     try:
         import onnxsim  # Linux-only dependency: elsewhere the graph is saved unsimplified
 
-        onnx_model, check = onnxsim.simplify(onnx_model)
+        # fuse_pad_into_pool turns the stem's zero-pad into MaxPool pads, which are -inf: a different
+        # border wherever the input is negative (n, s, m: the affine blocks' bias)
+        onnx_model, check = onnxsim.simplify(onnx_model, skipped_optimizers=["fuse_pad_into_pool"])
         assert check
         logger.info("ONNX simplified and exported")
     except Exception as e:
@@ -926,7 +928,9 @@ def run_dynamic_size_parity(p: _Parity, raw_model, model, x_test) -> None:
     x_small = F.interpolate(x1, size=(h2, w2), mode="bilinear", align_corners=False)
     with torch.no_grad():
         ref = model(x_small)
-    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    sess = ort.InferenceSession(
+        str(onnx_path), providers=["CPUExecutionProvider"], disabled_optimizers=["Pad_Fusion"]
+    )
     try:
         outs = sess.run(None, {"input": x_small.detach().cpu().numpy().astype(np.float32)})
     except Exception as e:

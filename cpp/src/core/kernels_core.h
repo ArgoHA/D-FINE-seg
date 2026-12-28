@@ -65,7 +65,7 @@ void gather_masks(const Dets* dets, const float* masks, int plane, int n, float*
                   cudaStream_t s);
 
 // Label map (sh, sw) -> NEAREST-resized to a (th, tw) tile at (ox, oy) of a frame `dst_w` wide,
-// like F.interpolate(mode="nearest"); only the frame rectangle [x0, x1) x [y0, y1) is written.
+// like F.interpolate(mode="nearest-exact"); only the frame rectangle [x0, x1) x [y0, y1) is written.
 void paste_sem(const int32_t* sem, int sh, int sw, int th, int tw, int ox, int oy, int x0, int y0,
                int x1, int y1, int32_t* dst, int dst_w, cudaStream_t s);
 

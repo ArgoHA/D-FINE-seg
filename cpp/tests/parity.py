@@ -321,7 +321,9 @@ def compare_dirs(a_dir: Path, b_dir: Path, frames: Path, exact: bool = True) -> 
             ga, gb = torch.from_numpy(a["sem"]), torch.from_numpy(b["sem"])
             if ga.shape != gb.shape:  # nearest-resize the coarser map onto the finer one
                 lo, hi = (ga, gb) if ga.numel() < gb.numel() else (gb, ga)
-                lo = F.interpolate(lo[None, None].float(), size=hi.shape, mode="nearest")[0, 0]
+                lo = F.interpolate(lo[None, None].float(), size=hi.shape, mode="nearest-exact")[
+                    0, 0
+                ]
                 ga, gb = lo.to(hi.dtype), hi
             s["sem_ne"] += int((ga != gb).sum())
             s["sem_px"] += ga.numel()
@@ -331,7 +333,7 @@ def compare_dirs(a_dir: Path, b_dir: Path, frames: Path, exact: bool = True) -> 
                     full.append(torch.from_numpy(r["sem_full"]).to(torch.int32))
                 else:
                     g = torch.from_numpy(r["sem"])[None, None].float()
-                    g = F.interpolate(g, size=(m["h"], m["w"]), mode="nearest")[0, 0]
+                    g = F.interpolate(g, size=(m["h"], m["w"]), mode="nearest-exact")[0, 0]
                     full.append(g.to(torch.uint8).to(torch.int32))
             s["semf_ne"] += int((full[0] != full[1]).sum())
             s["semf_px"] += full[0].numel()

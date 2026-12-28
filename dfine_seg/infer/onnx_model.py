@@ -71,8 +71,12 @@ class ONNXModel:
         provider_options = (
             [{"cudnn_conv_algo_search": "DEFAULT"}] if self.device == "cuda" else [{}]
         )
+        # Pad_Fusion turns the stem's zero-pad into MaxPool padding, which is -inf: a wrong border
         self.model = ort.InferenceSession(
-            self.model_path, providers=providers, provider_options=provider_options
+            self.model_path,
+            providers=providers,
+            provider_options=provider_options,
+            disabled_optimizers=["Pad_Fusion"],
         )
         print(f"ONNX model loaded: {self.model_path} on {self.device}")
 
@@ -270,7 +274,7 @@ class ONNXModel:
                 padw = round((proc_w - W0 * gain) / 2 - 0.1)
                 padh = round((proc_h - H0 * gain) / 2 - 0.1)
                 m = m[max(padh, 0) : proc_h - max(padh, 0), max(padw, 0) : proc_w - max(padw, 0)]
-            m = cv2.resize(m, (W0, H0), interpolation=cv2.INTER_NEAREST)
+            m = cv2.resize(m, (W0, H0), interpolation=cv2.INTER_NEAREST_EXACT)
             res = {"sem_seg": torch.from_numpy(m)}
             if probs is not None:
                 tf = sem_seg_probs_transform(

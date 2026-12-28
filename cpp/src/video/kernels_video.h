@@ -33,7 +33,7 @@ void mask_owners(const DfineSegDets* dets, const float* masks, int mh0, int mw0,
 void draw_masks(const Nv12View& frame, const DfineSegDets* dets, const uint16_t* owner, int mh, int mw,
                 const uint8_t* palette, int n_classes, float body_alpha, float edge_alpha,
                 cudaStream_t s);
-// Annotator._draw_sem_seg: dense label map [ih, iw] int32 nearest-resampled onto the frame and
+// Annotator._draw_sem_seg: dense label map [ih, iw] int32 nearest-exact-resampled onto the frame and
 // blended with `alpha`; 255 (ignore, or a class the core's class filter left out) stays unblended.
 void draw_sem_seg(const Nv12View& frame, const int32_t* map, int ih, int iw, const uint8_t* palette,
                   int n_classes, float alpha, cudaStream_t s);

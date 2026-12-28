@@ -233,7 +233,7 @@ class LiteRTModel:
                 padw = round((proc_w - W0 * gain) / 2 - 0.1)
                 padh = round((proc_h - H0 * gain) / 2 - 0.1)
                 m = m[max(padh, 0) : proc_h - max(padh, 0), max(padw, 0) : proc_w - max(padw, 0)]
-            m = cv2.resize(m, (W0, H0), interpolation=cv2.INTER_NEAREST)
+            m = cv2.resize(m, (W0, H0), interpolation=cv2.INTER_NEAREST_EXACT)
             res = {"sem_seg": torch.from_numpy(m)}
             if probs is not None:
                 tf = sem_seg_probs_transform(

@@ -185,6 +185,19 @@ def test_augs_preserve_class_ids(tmp_path):
     assert set(np.unique(out.numpy())) <= {0, 6}
 
 
+@pytest.mark.parametrize("mode", ["val", "train"])
+@pytest.mark.parametrize("keep_ratio", [False, True])
+def test_resize_keeps_labels_aligned_with_image(tmp_path, mode, keep_ratio):
+    """Pixel value = column index in both planes: after the resize they must still agree.
+    INTER_NEAREST samples the top-left pixel and lags the LINEAR image by ~1 source pixel here."""
+    ds = _make_dataset(tmp_path, mode=mode, keep_ratio=keep_ratio)
+    ds.label_to_name = {i: str(i) for i in range(255)}
+    ramp = np.tile(np.arange(200, dtype=np.uint8), (200, 1))
+    out = ds.transform(image=np.dstack([ramp] * 3), mask=ramp)
+    diff = out["image"][0] * (255 if out["image"].max() <= 1 else 1) - out["mask"]
+    assert abs(diff[:, 2:-2].mean()) < 0.3
+
+
 def test_rotate_fills_mask_with_ignore(tmp_path):
     ds = _make_dataset(tmp_path, rotation_p=1.0)
     img = np.random.randint(0, 255, (80, 80, 3), dtype=np.uint8)
@@ -370,6 +383,16 @@ def test_torch_model_process_sem_seg():
     )
     m = out[0]["sem_seg"]
     assert (m[:16] == 2).all() and (m[16:] == 255).all()  # class 0 pixels become void, not 0
+
+
+def test_output_resize_samples_pixel_centers():
+    """The label map goes back to original size without a shift (nearest-exact, not nearest)."""
+    from dfine_seg.infer.torch_model import TorchModel
+
+    logits = torch.eye(7)[None, :, None].expand(1, 7, 7, 7) * 10  # class = column
+    m = TorchModel.process_sem_seg(logits, [(7, 7)], [(16, 16)], keep_ratio=False)[0]["sem_seg"]
+    centers = (torch.arange(16) + 0.5) * 7 / 16
+    assert (m[0] == centers.floor()).all()
 
 
 # ── non-square input ─────────────────────────────────────────────────────

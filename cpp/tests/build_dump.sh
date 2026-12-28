@@ -6,6 +6,7 @@
 # A tree without dfine_seg.h is main's API from before the rename (dfine.h, libdfine): then
 # dfine_seg_dump is built with -DDFINE_SEG_OLD_API.
 set -euo pipefail
+unset CDPATH  # else a relative cd prints its path into $here
 here=$(cd "$(dirname "$0")" && pwd)
 tree=$(cd "${1:-$here/../..}" && pwd)
 build=${2:-$tree/cpp/build-parity}

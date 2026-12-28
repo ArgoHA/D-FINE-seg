@@ -9,7 +9,7 @@ Compared per task (margins per check, abs; latency is a ratio):
     bench(torch) >= train      det/seg f1 iou | sem mIoU pxacc               0.01  --tol-bench
                                | kpts f1_kpt presence_f1
     |bench(trt) - bench(torch)| same                                         0.01  --tol-trt
-    best-over-shared-epochs    det f1 mAP_50 iou | seg f1 mAP_50_mask iou    0.05  --tol-traj
+    best-over-shared-epochs    det f1 mAP_50 iou | seg f1 mAP_50_mask iou    0.01  --tol-traj
       vs the reference        | sem mIoU pixel_acc | kpts f1_kpt mAP_50_95_kpt
                               | presence_f1 mAP_50_95
     TRT latency vs reference   ms                                            1.05x --tol-lat

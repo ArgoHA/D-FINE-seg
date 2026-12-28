@@ -776,7 +776,7 @@ class Trainer:
                             max(padw, 0) : proc_w - max(padw, 0),
                         ]
                     pred_full = F.interpolate(
-                        pred[None, None].float(), size=gt_t.shape, mode="nearest"
+                        pred[None, None].float(), size=gt_t.shape, mode="nearest-exact"
                     )[0, 0].long()
                     validator.update(pred_full, gt_t)
 

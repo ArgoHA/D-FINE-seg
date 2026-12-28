@@ -278,15 +278,15 @@ __global__ void k_gather_masks(const Dets* d, const float* masks, int plane, flo
   if (p < plane) dst[(size_t)i * plane + p] = masks[(size_t)d->src[i] * plane + p];
 }
 
-// F.interpolate(mode="nearest") of the (sh, sw) label map to a (th, tw) tile at (ox, oy) of the
+// F.interpolate(mode="nearest-exact") of the (sh, sw) label map to a (th, tw) tile at (ox, oy) of the
 // frame, written only over the frame rectangle [x0, x1) x [y0, y1).
 __global__ void k_paste_sem(const int32_t* sem, int sh, int sw, int th, int tw, int ox, int oy,
                             int x0, int y0, int x1, int y1, int32_t* dst, int dst_w) {
   const int x = x0 + blockIdx.x * blockDim.x + threadIdx.x;
   const int y = y0 + blockIdx.y * blockDim.y + threadIdx.y;
   if (x >= x1 || y >= y1) return;
-  const int sx = min((int)floorf((x - ox) * ((float)sw / tw)), sw - 1);
-  const int sy = min((int)floorf((y - oy) * ((float)sh / th)), sh - 1);
+  const int sx = min((int)floorf((x - ox + 0.5f) * ((float)sw / tw)), sw - 1);
+  const int sy = min((int)floorf((y - oy + 0.5f) * ((float)sh / th)), sh - 1);
   dst[(size_t)y * dst_w + x] = sem[sy * sw + sx];
 }
 

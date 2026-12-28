@@ -494,7 +494,7 @@ class TRTModel:
                 m = m[
                     ..., max(padh, 0) : proc_h - max(padh, 0), max(padw, 0) : proc_w - max(padw, 0)
                 ]
-            m = F.interpolate(m, size=(H0, W0), mode="nearest")[0, 0]
+            m = F.interpolate(m, size=(H0, W0), mode="nearest-exact")[0, 0]
             res = {"sem_seg": m.to(torch.uint8)}
             if probs is not None:
                 tf = sem_seg_probs_transform(

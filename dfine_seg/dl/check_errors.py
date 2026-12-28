@@ -145,7 +145,7 @@ def check_results_sem_seg(
     """
     if pred_map.shape != gt_map.shape:
         pred_map = cv2.resize(
-            pred_map, (gt_map.shape[1], gt_map.shape[0]), interpolation=cv2.INTER_NEAREST
+            pred_map, (gt_map.shape[1], gt_map.shape[0]), interpolation=cv2.INTER_NEAREST_EXACT
         )
 
     bgr = img
@@ -158,8 +158,8 @@ def check_results_sem_seg(
     if scale < 1:
         new_wh = (round(bgr.shape[1] * scale), round(bgr.shape[0] * scale))
         bgr = cv2.resize(bgr, new_wh, interpolation=cv2.INTER_AREA)
-        gt_map = cv2.resize(gt_map, new_wh, interpolation=cv2.INTER_NEAREST)
-        pred_map = cv2.resize(pred_map, new_wh, interpolation=cv2.INTER_NEAREST)
+        gt_map = cv2.resize(gt_map, new_wh, interpolation=cv2.INTER_NEAREST_EXACT)
+        pred_map = cv2.resize(pred_map, new_wh, interpolation=cv2.INTER_NEAREST_EXACT)
 
     wrong = (gt_map != ignore_index) & (pred_map != gt_map)
     if not wrong.any():

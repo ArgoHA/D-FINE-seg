@@ -360,7 +360,7 @@ def overlay_sem_seg(
     """Blend a colorized label map over a BGR image; ignore pixels stay unblended."""
     if label_map.shape != img.shape[:2]:
         label_map = cv2.resize(
-            label_map, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_NEAREST
+            label_map, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_NEAREST_EXACT
         )
     out = cv2.addWeighted(img, 1 - alpha, palette[label_map], alpha, 0)
     keep = label_map == ignore_index
