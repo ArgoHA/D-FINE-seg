@@ -29,7 +29,11 @@ NvDecoder::NvDecoder(const std::string& path, CUcontext ctx, CuvidFunctions* cv,
   if (vidx_ < 0) throw std::runtime_error("no video stream: " + path);
   AVStream* st = fmt_->streams[vidx_];
   AVCodecParameters* par = st->codecpar;
-  fps = av_q2d(st->r_frame_rate.num ? st->r_frame_rate : st->avg_frame_rate);  // nominal, like ffprobe
+  // The average rate first: a clip copied from a camera can declare a nominal rate that it does
+  // not have (25 fps for 10 fps footage), and the output then plays at the wrong speed.
+  auto rate = [](AVRational r) { return r.num > 0 && r.den > 0 ? av_q2d(r) : 0.0; };
+  const double avg = rate(st->avg_frame_rate), nominal = rate(st->r_frame_rate);
+  fps = avg > 0 && avg <= 240 ? avg : nominal > 0 && nominal <= 240 ? nominal : 25.0;
 
   const char* bsf_name = par->codec_id == AV_CODEC_ID_H264   ? "h264_mp4toannexb"
                          : par->codec_id == AV_CODEC_ID_HEVC ? "hevc_mp4toannexb"
